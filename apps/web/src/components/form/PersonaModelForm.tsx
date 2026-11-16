@@ -1,14 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { Box, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { useEffect, useState } from "react";
+import { useWatch } from "react-hook-form";
+import {
+    Box,
+    InputAdornment,
+    ToggleButton,
+    ToggleButtonGroup,
+} from "@mui/material";
+import AutorenewIcon from "@mui/icons-material/Autorenew";
 import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import MovieOutlinedIcon from "@mui/icons-material/MovieOutlined";
-import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { useTranslations } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+    baseCapabilitiesFor,
     MODEL_PURPOSES,
     ModelPurpose,
     PersonaModelDto,
@@ -21,6 +28,11 @@ import {
 } from "@myorg/shared/form";
 import { FULL_PATH_ROUTE } from "@myorg/shared/route";
 import { useRouter } from "@/i18n/navigation";
+import { suggestTriggerWord } from "@myorg/shared/utils";
+import { useCurrentPersona } from "@/components/persona/PersonaContext";
+import { StyledTooltip } from "@/components/ui/StyledTooltip";
+import { StyledIconButton } from "@/components/ui/StyledIconButton";
+import { personaTabHref } from "@/components/persona/PersonaTabs";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledAlert } from "@/components/ui/StyledAlert";
 import { StyledTypography } from "@/components/ui/StyledTypography";
@@ -29,9 +41,14 @@ import Form, { CustomSubmitHandler } from "@/components/wrappers/form/Form";
 import { FormConfigProvider } from "@/components/wrappers/form/FormConfigProvider";
 import FieldControll from "@/components/wrappers/form/FieldControll";
 import FormTextField from "@/components/features/form/fields/controlled/FormTextField";
-import FormSelect from "@/components/features/form/fields/controlled/FormSelect";
+import FormSelect, {
+    FormSelectOption,
+} from "@/components/features/form/fields/controlled/FormSelect";
 import FormAlert from "@/components/features/form/FormAlert";
-import { AiModelStatusChip } from "@/components/aiModels/AiModelStatusChip";
+import {
+    AiModelBrief,
+    AiModelOption,
+} from "@/components/aiModels/AiModelBrief";
 import { useAdminAuth } from "@/components/wrappers/auth/AdminAuthProvider";
 import useForm from "@/hooks/useForm";
 import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
@@ -48,7 +65,6 @@ import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 export const PURPOSE_ICON: Record<ModelPurpose, React.ReactElement> = {
     PHOTO: <PhotoCameraOutlinedIcon />,
     VIDEO: <MovieOutlinedIcon />,
-    OTHER: <AutoAwesomeOutlinedIcon />,
 };
 
 /** Общие поля создания и правки; updatedAt есть только при правке */
@@ -74,15 +90,15 @@ export default function PersonaModelForm({
 }: Props) {
     const t = useTranslations();
     const { admin } = useAdminAuth();
+    const persona = useCurrentPersona();
     const router = useRouter();
     const { sync } = usePersonaModelCache(personaId);
-    const { data: available, isPending: basesLoading } =
-        useAvailableAiModels("LORA_TRAINING");
-    const { data: datasets } = useDatasets(personaId);
+    const { data: allDatasets } = useDatasets(personaId);
+    // «Запас» не для обучения — в выборе набора его нет
+    const datasets = allDatasets?.filter((d) => d.kind === "REGULAR");
     const [conflict, setConflict] = useState(false);
     const editing = !!model;
 
-    const bases = available?.models ?? [];
     const form = useForm<Values>({
         resolver: zodResolver(
             editing ? UpdatePersonaModelSchema : CreatePersonaModelSchema,
@@ -91,12 +107,44 @@ export default function PersonaModelForm({
             name: model?.name ?? "",
             note: model?.note ?? "",
             purpose: model?.purpose ?? "PHOTO",
-            baseModelId:
-                model?.baseModel.id ?? available?.defaults.LORA_TRAINING ?? "",
-            datasetId: model?.dataset?.id ?? datasets?.[0]?.id ?? null,
+            triggerWord: model?.triggerWord || suggestTriggerWord(persona.name),
+            baseModelId: model?.baseModel.id ?? "",
+            datasetId: model?.dataset?.id ?? datasets?.[0]?.id,
             updatedAt: model?.updatedAt,
         },
     });
+
+    // Список базовых моделей зависит от назначения: фото-LoRA — на фото-модели, видео — на видео
+    const purpose: ModelPurpose =
+        useWatch({ control: form.control, name: "purpose" }) ?? "PHOTO";
+    const { data: available, isPending: basesLoading } = useAvailableAiModels(
+        baseCapabilitiesFor(purpose),
+    );
+    const bases = available?.models ?? [];
+
+    // Выбранная базовая модель не подходит под новое назначение (или ещё не выбрана) —
+    // подставляем модель «по умолчанию для обучения», если подходит, иначе первую из списка
+    useEffect(() => {
+        if (!available) return;
+        const current = form.getValues("baseModelId");
+        if (current && available.models.some((m) => m.id === current)) return;
+        if (
+            editing &&
+            current === model?.baseModel.id &&
+            purpose === model?.purpose
+        ) {
+            return; // правка без смены назначения — текущую модель не трогаем, даже если недоступна
+        }
+        const preferred = available.defaults.LORA_TRAINING;
+        const next = available.models.some((m) => m.id === preferred)
+            ? preferred!
+            : (available.models[0]?.id ?? "");
+        form.setValue("baseModelId", next, {
+            shouldDirty: true,
+            shouldValidate: !!next,
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [available, purpose]);
 
     const handleSubmit: CustomSubmitHandler<Values> = async (
         values,
@@ -109,7 +157,10 @@ export default function PersonaModelForm({
                     name: values.name,
                     note: values.note,
                     purpose: values.purpose,
-                    datasetId: values.datasetId ?? null,
+                    baseModelId: values.baseModelId,
+                    triggerWord: values.triggerWord,
+                    // Набор удалён и новый не выбран — не трогаем
+                    datasetId: values.datasetId || undefined,
                     updatedAt: values.updatedAt!,
                 });
                 snackbarSuccess(
@@ -121,7 +172,8 @@ export default function PersonaModelForm({
                     note: values.note,
                     purpose: values.purpose ?? "PHOTO",
                     baseModelId: values.baseModelId,
-                    datasetId: values.datasetId ?? null,
+                    datasetId: values.datasetId,
+                    triggerWord: values.triggerWord,
                 });
                 snackbarSuccess(
                     t("pages.admin.personas.modelsTab.feedback.created", {
@@ -150,38 +202,27 @@ export default function PersonaModelForm({
         onCancel();
     };
 
-    // При правке базовая модель только показывается: может быть уже недоступной
-    const baseOptions = editing
-        ? [{ value: model.baseModel.id, label: model.baseModel.name }]
-        : bases.map((m) => ({
-              value: m.id,
-              label: (
-                  <Box display="flex" alignItems="center" gap={1} width="100%">
-                      <Box flex={1} minWidth={0}>
-                          <StyledTypography
-                              variant="body2"
-                              fontWeight={600}
-                              noWrap
-                          >
-                              {m.name}
-                          </StyledTypography>
-                          {m.resources.vramGb !== null && (
-                              <StyledTypography
-                                  variant="caption"
-                                  color="text.secondary"
-                              >
-                                  {t("pages.admin.aiModels.resources.vram", {
-                                      value: m.resources.vramGb,
-                                  })}
-                              </StyledTypography>
-                          )}
-                      </Box>
-                      <AiModelStatusChip status={m.status} />
-                  </Box>
-              ),
-          }));
+    const baseOptions: FormSelectOption[] = bases.map((m) => ({
+        value: m.id,
+        label: <AiModelOption model={m} />,
+    }));
+    // При правке текущая модель могла стать недоступной — показываем её, но выбрать заново нельзя
+    if (model && !bases.some((m) => m.id === model.baseModel.id)) {
+        baseOptions.unshift({
+            value: model.baseModel.id,
+            label: <>{model.baseModel.name}</>,
+            disabled: true,
+        });
+    }
 
-    const noBases = !editing && !basesLoading && bases.length === 0;
+    const noBases = !basesLoading && bases.length === 0;
+    const baseModelId = useWatch({
+        control: form.control,
+        name: "baseModelId",
+    });
+    const selectedBase = bases.find((m) => m.id === baseModelId);
+    // Наборов нет — создавать модель не из чего (при правке можно сохранить остальное)
+    const noDatasets = !editing && (datasets?.length ?? 0) === 0;
 
     return (
         <FormConfigProvider
@@ -203,6 +244,48 @@ export default function PersonaModelForm({
                             label="pages.admin.personas.modelsTab.form.name"
                             autoComplete="off"
                             autoFocus={!editing}
+                        />
+
+                        <FormTextField<Values>
+                            name="triggerWord"
+                            label="pages.admin.personas.modelsTab.form.triggerWord"
+                            autoComplete="off"
+                            helperText={t(
+                                "pages.admin.personas.modelsTab.form.triggerWordHint",
+                            )}
+                            slotProps={{
+                                input: {
+                                    sx: { fontFamily: "monospace" },
+                                    endAdornment: (
+                                        <InputAdornment position="end">
+                                            <StyledTooltip
+                                                title={t(
+                                                    "pages.admin.personas.modelsTab.form.regenerate",
+                                                )}
+                                            >
+                                                <StyledIconButton
+                                                    edge="end"
+                                                    size="small"
+                                                    onClick={() =>
+                                                        form.setValue(
+                                                            "triggerWord",
+                                                            suggestTriggerWord(
+                                                                persona.name,
+                                                            ),
+                                                            {
+                                                                shouldDirty: true,
+                                                                shouldValidate: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    <AutorenewIcon fontSize="small" />
+                                                </StyledIconButton>
+                                            </StyledTooltip>
+                                        </InputAdornment>
+                                    ),
+                                },
+                            }}
                         />
 
                         {/* Назначение — три плитки */}
@@ -255,7 +338,8 @@ export default function PersonaModelForm({
                             <StyledAlert
                                 severity="warning"
                                 action={
-                                    admin?.role === "SUPERADMIN" ? (
+                                    admin?.role === "SUPERADMIN" &&
+                                    purpose === "PHOTO" ? (
                                         <StyledButton
                                             onClick={() =>
                                                 router.push(
@@ -274,7 +358,7 @@ export default function PersonaModelForm({
                                 }
                             >
                                 {t(
-                                    "pages.admin.personas.modelsTab.form.noBaseModels",
+                                    `pages.admin.personas.modelsTab.form.noBaseModels.${purpose}`,
                                 )}
                             </StyledAlert>
                         ) : (
@@ -282,23 +366,21 @@ export default function PersonaModelForm({
                                 name="baseModelId"
                                 label="pages.admin.personas.modelsTab.form.baseModel"
                                 options={baseOptions}
-                                disabled={editing || basesLoading}
+                                disabled={basesLoading}
                                 helperText={
-                                    editing ? (
-                                        <Box
-                                            component="span"
-                                            display="inline-flex"
-                                            alignItems="center"
-                                            gap={0.5}
-                                        >
-                                            <LockOutlinedIcon
-                                                sx={{ fontSize: 14 }}
-                                            />
-                                            {t(
-                                                "pages.admin.personas.modelsTab.form.baseModelLocked",
-                                            )}
-                                        </Box>
-                                    ) : undefined
+                                    <Box
+                                        component="span"
+                                        display="inline-flex"
+                                        alignItems="flex-start"
+                                        gap={0.5}
+                                    >
+                                        <InfoOutlinedIcon
+                                            sx={{ fontSize: 14, mt: "2px" }}
+                                        />
+                                        {t(
+                                            "pages.admin.personas.modelsTab.form.baseModelHint",
+                                        )}
+                                    </Box>
                                 }
                                 slotProps={{
                                     select: {
@@ -312,23 +394,51 @@ export default function PersonaModelForm({
                             />
                         )}
 
-                        <FormSelect<Values>
-                            name="datasetId"
-                            label="pages.admin.personas.modelsTab.form.dataset"
-                            emptyOption={t(
-                                "pages.admin.personas.modelsTab.form.noDataset",
-                            )}
-                            options={(datasets ?? []).map((d) => ({
-                                value: d.id,
-                                label: t(
-                                    "pages.admin.personas.modelsTab.card.photos",
-                                    {
-                                        name: d.name,
-                                        count: d.imageCount,
-                                    },
-                                ),
-                            }))}
-                        />
+                        {selectedBase && <AiModelBrief model={selectedBase} />}
+
+                        {noDatasets ? (
+                            <StyledAlert
+                                severity="info"
+                                action={
+                                    <StyledButton
+                                        color="inherit"
+                                        size="small"
+                                        onClick={() => {
+                                            onCancel();
+                                            router.push(
+                                                personaTabHref(
+                                                    personaId,
+                                                    "photos",
+                                                ),
+                                            );
+                                        }}
+                                    >
+                                        {t(
+                                            "pages.admin.personas.modelsTab.form.openPhotos",
+                                        )}
+                                    </StyledButton>
+                                }
+                            >
+                                {t(
+                                    "pages.admin.personas.modelsTab.form.noDatasets",
+                                )}
+                            </StyledAlert>
+                        ) : (
+                            <FormSelect<Values>
+                                name="datasetId"
+                                label="pages.admin.personas.modelsTab.form.dataset"
+                                options={(datasets ?? []).map((d) => ({
+                                    value: d.id,
+                                    label: t(
+                                        "pages.admin.personas.modelsTab.card.photos",
+                                        {
+                                            name: d.name,
+                                            count: d.imageCount,
+                                        },
+                                    ),
+                                }))}
+                            />
+                        )}
 
                         <FormTextField<Values>
                             name="note"
@@ -372,7 +482,7 @@ export default function PersonaModelForm({
                                 fullWidth
                                 type="submit"
                                 variant="contained"
-                                disabled={noBases}
+                                disabled={noBases || noDatasets}
                                 loading={form.formState.isSubmitting}
                             >
                                 {t(

@@ -53,6 +53,12 @@ export default class DatasetService {
         id: string,
         ids: string[],
     ) => FetchCustomReturn<void>;
+    moveImages: (
+        personaId: string,
+        id: string,
+        ids: string[],
+        toDatasetId: string,
+    ) => FetchCustomReturn<void>;
 
     constructor(api: FetchCustom) {
         this.getAll = (personaId) =>
@@ -106,6 +112,16 @@ export default class DatasetService {
                 body: JSON.stringify({ ids }),
                 headers: JSON_HEADERS,
             });
+
+        this.moveImages = (personaId, id, ids, toDatasetId) =>
+            api<void>(
+                `${base(personaId)}/${id}/${images.path}/${images.move.path}`,
+                {
+                    method: "POST",
+                    body: JSON.stringify({ ids, toDatasetId }),
+                    headers: JSON_HEADERS,
+                },
+            );
     }
 }
 

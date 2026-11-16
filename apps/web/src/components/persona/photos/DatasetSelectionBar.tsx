@@ -13,11 +13,14 @@ export function DatasetSelectionBar({
     onDelete,
     onClear,
     loading,
+    moveMenu,
 }: {
     count: number;
     onDelete: () => void;
     onClear: () => void;
     loading?: boolean;
+    /** Кнопка «Переместить в…» (MoveToMenu) */
+    moveMenu?: React.ReactNode;
 }) {
     const t = useTranslations();
 
@@ -34,13 +37,15 @@ export function DatasetSelectionBar({
                     gap: 1,
                     px: 2,
                     py: 1,
-                    borderRadius: 999,
+                    borderRadius: 4,
                     bgcolor: "background.paper",
                     border: "1px solid",
                     borderColor: "divider",
                     boxShadow: 6,
                     width: "fit-content",
                     maxWidth: "100%",
+                    flexWrap: "wrap",
+                    justifyContent: "center",
                 }}
             >
                 <StyledTypography variant="body2" fontWeight={700} noWrap>
@@ -48,6 +53,7 @@ export function DatasetSelectionBar({
                         count,
                     })}
                 </StyledTypography>
+                {moveMenu}
                 <StyledButton
                     size="small"
                     color="error"

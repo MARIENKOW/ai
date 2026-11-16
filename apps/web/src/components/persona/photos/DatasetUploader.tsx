@@ -42,6 +42,38 @@ async function shortSide(file: File): Promise<number | null> {
     }
 }
 
+/** Форматы iPhone: сервер их не читает, поэтому переводим в JPEG прямо в браузере */
+const HEIC_TYPES = ["image/heic", "image/heif"];
+const isHeic = (file: File) =>
+    HEIC_TYPES.includes(file.type) || /\.hei[cf]$/i.test(file.name);
+
+/** HEIC → JPEG; другие файлы — как есть. null — не удалось прочитать */
+async function toUploadable(file: File): Promise<File | null> {
+    if (!isHeic(file)) return file;
+    try {
+        // Пакет CommonJS: в зависимости от сборщика функция лежит в default или default.default
+        const mod = await import("heic2any");
+        const heic2any = ((mod.default as unknown as { default?: unknown })
+            .default ??
+            mod.default) as unknown as typeof import("heic2any").default;
+        const result = await heic2any({
+            blob: file,
+            toType: "image/jpeg",
+            quality: 0.92,
+        });
+        const blob = Array.isArray(result) ? result[0] : result;
+        return new File([blob], file.name.replace(/\.hei[cf]$/i, "") + ".jpg", {
+            type: "image/jpeg",
+            lastModified: file.lastModified,
+        });
+    } catch {
+        return null;
+    }
+}
+
+/** Что показываем в выборе файлов и пропускаем через зону перетаскивания */
+const ACCEPT = [...DATASET_IMAGE_CONFIG.allowedMimeTypes, ...HEIC_TYPES];
+
 /** Проверка до отправки — те же правила, что на сервере */
 async function validate(file: File): Promise<MessageKeyType | null> {
     if (!DATASET_IMAGE_CONFIG.allowedMimeTypes.includes(file.type)) {
@@ -81,6 +113,16 @@ export function DatasetUploader({
         setTimeout(() => (lastError.current = ""), 3000);
     };
 
+    // Причина ошибки от сервера: ключ поля images или общее сообщение
+    const errorText = (error: unknown) => {
+        const { fields, root } = normalizeError<{ images: unknown }>({
+            error,
+            t,
+        });
+        const key = fields?.images?.[0];
+        return key ? t(key) : (root?.[0]?.message ?? "");
+    };
+
     const queue = useUploadQueue<DatasetImageDto[]>({
         upload: (file, { signal, onProgress }) =>
             upload(personaId, datasetId, file, {
@@ -91,30 +133,33 @@ export function DatasetUploader({
         isCancel: (e) => isCancel(e),
         onSuccess: (created) =>
             setImages(datasetId, (images) => [...images, ...created]),
-        onError: (error) => {
-            const { fields, root } = normalizeError<{ images: unknown }>({
-                error,
-                t,
-            });
-            const key = fields?.images?.[0];
-            showOnce(key ? t(key) : (root?.[0]?.message ?? ""));
-        },
+        getErrorMessage: (error) => errorText(error),
+        onError: (error) => showOnce(errorText(error)),
     });
 
-    const handleFiles = async (files: File[]) => {
+    const handleFiles = async (picked: File[]) => {
+        // Сначала HEIC → JPEG (может занять пару секунд на фото)
+        const converted = await Promise.all(picked.map(toUploadable));
+        const unreadable = picked
+            .filter((_, i) => !converted[i])
+            .map((file) => ({ file, error: t("form.file.unreadable") }));
+        const files = converted.filter((f): f is File => !!f);
+
         const checks = await Promise.all(files.map(validate));
         const ok: File[] = [];
-        const rejected: File[] = [];
+        const rejected: { file: File; error: string }[] = [...unreadable];
+        if (unreadable.length) showOnce(t("form.file.unreadable"));
         checks.forEach((error, i) => {
             if (error) {
-                rejected.push(files[i]);
+                rejected.push({ file: files[i], error: t(error) });
                 showOnce(t(error));
             } else {
                 ok.push(files[i]);
             }
         });
         queue.add(ok, rejected);
-        if (ok.length > 4) setOpen(true);
+        // Есть отклонённые или много файлов — открываем очередь, чтобы было видно, что и почему
+        if (ok.length > 4 || rejected.length > 0) setOpen(true);
     };
 
     const { stats } = queue;
@@ -124,7 +169,7 @@ export function DatasetUploader({
             <Box sx={large ? { "& > *": { minHeight: 220 } } : undefined}>
                 <DropZone
                     onFiles={handleFiles}
-                    accept={DATASET_IMAGE_CONFIG.allowedMimeTypes}
+                    accept={ACCEPT}
                     multiple
                     labelIdle={t("pages.admin.personas.photos.upload.idle")}
                     labelActive={t("pages.admin.personas.photos.upload.active")}

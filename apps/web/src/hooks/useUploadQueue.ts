@@ -23,6 +23,8 @@ export interface UploadQueueOptions<TResult> {
     onError?: (error: unknown, item: UploadItem) => void;
     /** Отличить отмену от ошибки */
     isCancel?: (error: unknown) => boolean;
+    /** Текст ошибки для строки файла в очереди */
+    getErrorMessage?: (error: unknown) => string;
 }
 
 /**
@@ -36,6 +38,7 @@ export function useUploadQueue<TResult>({
     onSuccess,
     onError,
     isCancel,
+    getErrorMessage,
 }: UploadQueueOptions<TResult>) {
     const [uploads, setUploads] = useState<UploadItem[]>([]);
     const abortRefs = useRef<Record<string, AbortController>>({});
@@ -43,9 +46,21 @@ export function useUploadQueue<TResult>({
     const pending = useRef<UploadItem[]>([]);
     const running = useRef(0);
     // Актуальные колбэки без пересоздания pump (обновляются после рендера)
-    const handlers = useRef({ upload, onSuccess, onError, isCancel });
+    const handlers = useRef({
+        upload,
+        onSuccess,
+        onError,
+        isCancel,
+        getErrorMessage,
+    });
     useEffect(() => {
-        handlers.current = { upload, onSuccess, onError, isCancel };
+        handlers.current = {
+            upload,
+            onSuccess,
+            onError,
+            isCancel,
+            getErrorMessage,
+        };
     });
     // pump вызывает сам себя после каждой загрузки — через ref
     const pumpRef = useRef<() => void>(() => {});
@@ -102,6 +117,9 @@ export function useUploadQueue<TResult>({
                 patch(item.id, {
                     status: cancelled ? "cancelled" : "error",
                     speed: 0,
+                    error: cancelled
+                        ? undefined
+                        : handlers.current.getErrorMessage?.(error),
                 });
                 if (!cancelled) handlers.current.onError?.(error, item);
             } finally {
@@ -127,18 +145,23 @@ export function useUploadQueue<TResult>({
         pumpRef.current = pump;
     }, [pump]);
 
-    /** Добавить файлы; rejected — уже отклонённые проверкой (покажутся как ошибка) */
+    /** Добавить файлы; rejected — уже отклонённые проверкой (покажутся как ошибка с причиной) */
     const add = useCallback(
-        (files: File[], rejected: File[] = []) => {
-            const make = (file: File, status: UploadStatus): UploadItem => ({
+        (files: File[], rejected: { file: File; error?: string }[] = []) => {
+            const make = (
+                file: File,
+                status: UploadStatus,
+                error?: string,
+            ): UploadItem => ({
                 id: uuid.v4(),
                 file,
                 status,
                 progress: 0,
                 speed: 0,
+                error,
             });
             const items = files.map((f) => make(f, "waiting"));
-            const errors = rejected.map((f) => make(f, "error"));
+            const errors = rejected.map((r) => make(r.file, "error", r.error));
             if (items.length + errors.length === 0) return;
 
             items.forEach(

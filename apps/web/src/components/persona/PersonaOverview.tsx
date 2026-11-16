@@ -8,6 +8,7 @@ import { StyledDivider } from "@/components/ui/StyledDivider";
 import { ClientDate } from "@/components/common/ClientDate";
 import PersonaAvatarForm from "@/components/form/PersonaAvatarForm";
 import PersonaUpdateForm from "@/components/form/PersonaUpdateForm";
+import PersonaAppearanceForm from "@/components/form/PersonaAppearanceForm";
 import { useCurrentPersona } from "@/components/persona/PersonaContext";
 
 function Panel({
@@ -94,6 +95,19 @@ export function PersonaOverview() {
             <Grid size={{ xs: 1, md: 8 }}>
                 <Panel title={t("pages.admin.personas.page.details")}>
                     <PersonaUpdateForm persona={persona} />
+                </Panel>
+            </Grid>
+
+            <Grid size={{ xs: 1, md: 12 }}>
+                <Panel title={t("pages.admin.personas.appearance.title")}>
+                    <StyledTypography
+                        variant="body2"
+                        color="text.secondary"
+                        mt={-1}
+                    >
+                        {t("pages.admin.personas.appearance.hint")}
+                    </StyledTypography>
+                    <PersonaAppearanceForm persona={persona} />
                 </Panel>
             </Grid>
 

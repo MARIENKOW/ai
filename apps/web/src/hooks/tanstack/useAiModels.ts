@@ -19,11 +19,17 @@ export function useAiModelRegistry() {
     });
 }
 
-/** Включённые модели, которые запускаются на этом железе — для выпадающих списков */
-export function useAvailableAiModels(capability?: AiCapability) {
+/**
+ * Включённые модели, которые запускаются на этом железе — для выпадающих списков.
+ * capabilities — модель должна уметь все (например, обучение LoRA + видео).
+ */
+export function useAvailableAiModels(capabilities?: AiCapability[]) {
+    const key = capabilities?.length
+        ? [...capabilities].sort().join(",")
+        : undefined;
     return useQuery({
-        queryKey: aiModelKeys.available(capability),
-        queryFn: () => service.getAvailable(capability).then((r) => r.data),
+        queryKey: aiModelKeys.available(key),
+        queryFn: () => service.getAvailable(capabilities).then((r) => r.data),
     });
 }
 

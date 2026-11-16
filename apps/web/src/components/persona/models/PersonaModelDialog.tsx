@@ -2,7 +2,7 @@
 
 import { DialogContent, DialogTitle } from "@mui/material";
 import { useTranslations } from "next-intl";
-import { PersonaModelDto } from "@myorg/shared/dto";
+import { baseCapabilitiesFor, PersonaModelDto } from "@myorg/shared/dto";
 import { StyledDialog } from "@/components/ui/StyledDialog";
 import LoadingElement from "@/components/feedback/LoadingElement";
 import PersonaModelForm from "@/components/form/PersonaModelForm";
@@ -20,7 +20,10 @@ interface Props {
 /** Окно создания/правки модели; форма монтируется, когда списки уже загружены */
 export function PersonaModelDialog({ personaId, open, model, onClose }: Props) {
     const t = useTranslations();
-    const bases = useAvailableAiModels("LORA_TRAINING");
+    // Предзагрузка списка для назначения модели (по умолчанию — фото)
+    const bases = useAvailableAiModels(
+        baseCapabilitiesFor(model?.purpose ?? "PHOTO"),
+    );
     const datasets = useDatasets(personaId);
     const ready = !bases.isPending && !datasets.isPending;
 

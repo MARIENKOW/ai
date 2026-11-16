@@ -1,4 +1,9 @@
-export type UploadStatus = "waiting" | "uploading" | "done" | "error" | "cancelled";
+export type UploadStatus =
+    | "waiting"
+    | "uploading"
+    | "done"
+    | "error"
+    | "cancelled";
 
 export interface UploadItem {
     id: string;
@@ -6,6 +11,8 @@ export interface UploadItem {
     status: UploadStatus;
     progress: number;
     speed: number;
+    /** Причина ошибки — показывается под файлом (необязательно) */
+    error?: string;
 }
 
 export interface UploadProgressEvent {

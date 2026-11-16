@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { PagedResult, PersonaDto } from "@myorg/shared/dto";
 import {
     CreatePersonaDtoOutput,
+    UpdatePersonaAppearanceDtoOutput,
     UpdatePersonaDtoOutput,
 } from "@myorg/shared/form";
 import { personaKeys } from "@/lib/tanstack/keys";
@@ -119,4 +120,32 @@ export function useChangePersonaAvatar(id: string) {
             }
         },
     };
+}
+
+/** Сделать обложкой персоны фото из её набора */
+export function useAvatarFromDataset(personaId: string) {
+    const t = useTranslations();
+    const { syncDetail, sync } = usePersonaListCache();
+
+    return useMutation({
+        mutationFn: (datasetImageId: string) =>
+            service
+                .avatarFromDataset(personaId, datasetImageId)
+                .then((r) => r.data),
+        onSuccess: () =>
+            snackbarSuccess(t("pages.admin.personas.photos.viewer.coverSet")),
+        onError: (error) => errorHandler({ error, t }),
+        onSettled: async () => {
+            await syncDetail(personaId);
+            sync();
+        },
+    });
+}
+
+/** Паспорт внешности — для формы (409 и ошибки полей обрабатывает форма) */
+export function updatePersonaAppearance(
+    id: string,
+    body: UpdatePersonaAppearanceDtoOutput,
+) {
+    return service.updateAppearance(id, body).then((r) => r.data);
 }

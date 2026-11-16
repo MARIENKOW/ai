@@ -103,44 +103,6 @@ export function useCreateDataset(personaId: string) {
     });
 }
 
-export function useRenameDataset(personaId: string) {
-    const t = useTranslations();
-    const { syncDetail, syncList } = useDatasetCache(personaId);
-
-    return useMutation({
-        mutationFn: ({
-            dataset,
-            name,
-        }: {
-            dataset: PersonaDatasetDto;
-            name: string;
-        }) =>
-            service
-                .update(personaId, dataset.id, {
-                    name,
-                    updatedAt: dataset.updatedAt,
-                })
-                .then((r) => r.data),
-        onSuccess: () =>
-            snackbarSuccess(
-                t("pages.admin.personas.photos.feedback.setRenamed"),
-            ),
-        onError: (error) => {
-            if (isConflict(error)) {
-                snackbarWarning(
-                    t("pages.admin.personas.photos.feedback.conflict"),
-                );
-                return;
-            }
-            errorHandler({ error, t });
-        },
-        onSettled: (_, __, { dataset }) => {
-            syncDetail(dataset.id);
-            syncList();
-        },
-    });
-}
-
 export function useDeleteDataset(personaId: string) {
     const t = useTranslations();
     const queryClient = useQueryClient();
@@ -251,4 +213,58 @@ export function useDeleteDatasetImages(personaId: string, datasetId: string) {
         },
         onSettled: () => syncDetail(datasetId),
     });
+}
+
+/**
+ * Перенос фото в другой набор (или «Запас»): из текущего набора убираются сразу,
+ * целевой набор и список наборов перечитываются.
+ */
+export function useMoveDatasetImages(personaId: string, datasetId: string) {
+    const t = useTranslations();
+    const { setImages, cancel, syncDetail, getDetail, syncList } =
+        useDatasetCache(personaId);
+
+    return useMutation({
+        mutationFn: ({
+            ids,
+            to,
+        }: {
+            ids: string[];
+            to: PersonaDatasetDto;
+            toName: string;
+        }) => service.moveImages(personaId, datasetId, ids, to.id),
+        onMutate: async ({ ids }) => {
+            await cancel(datasetId);
+            const previous = getDetail(datasetId)?.images;
+            setImages(datasetId, (images) =>
+                images.filter((i) => !ids.includes(i.id)),
+            );
+            return { previous };
+        },
+        onSuccess: (_, { ids, toName }) =>
+            snackbarSuccess(
+                t("pages.admin.personas.photos.move.moved", {
+                    count: ids.length,
+                    name: toName,
+                }),
+            ),
+        onError: (error, _, ctx) => {
+            if (ctx?.previous) setImages(datasetId, () => ctx.previous!);
+            errorHandler({ error, t });
+        },
+        onSettled: (_, __, { to }) => {
+            syncDetail(datasetId);
+            syncDetail(to.id);
+            syncList();
+        },
+    });
+}
+
+/** Правка имени/заметки набора — для формы (409 и ошибки полей обрабатывает форма) */
+export function updateDataset(
+    personaId: string,
+    id: string,
+    body: { name?: string; note?: string; updatedAt: string },
+) {
+    return service.update(personaId, id, body).then((r) => r.data);
 }

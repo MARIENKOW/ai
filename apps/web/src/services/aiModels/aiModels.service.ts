@@ -15,7 +15,7 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 export default class AiModelsService {
     /** Включённые и запускаемые на этом железе (для выбора в интерфейсе) */
     getAvailable: (
-        capability?: AiCapability,
+        capabilities?: AiCapability[],
     ) => FetchCustomReturn<AiModelsOverviewDto>;
     /** Весь реестр — только SUPERADMIN */
     getAll: () => FetchCustomReturn<AiModelsOverviewDto>;
@@ -32,9 +32,10 @@ export default class AiModelsService {
     ) => FetchCustomReturn<AiModelsOverviewDto>;
 
     constructor(api: FetchCustom) {
-        this.getAvailable = (capability) => {
-            const query = capability
-                ? `?${toSearchParams({ capability })}`
+        // Несколько умений через запятую: модель должна уметь все
+        this.getAvailable = (capabilities) => {
+            const query = capabilities?.length
+                ? `?${toSearchParams({ capability: capabilities.join(",") })}`
                 : "";
             return api<AiModelsOverviewDto>(`${path}${query}`, {
                 method: "GET",

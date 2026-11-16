@@ -4,6 +4,9 @@ model Persona {
     id      String  @id @default(uuid())
     name    String
     note    String?
+    // Паспорт внешности: постоянные черты (волосы, глаза, телосложение…) — JSON по схеме
+    // AppearanceSchema из shared. Подставляется в промпты генерации и подсказки для подписей
+    appearance Json?
 
     ownerId String
     owner   Admin   @relation(fields: [ownerId], references: [id], onDelete: Cascade)

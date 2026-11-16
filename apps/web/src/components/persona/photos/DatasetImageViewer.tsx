@@ -25,6 +25,8 @@ interface Props {
     personaId: string;
     datasetId: string;
     images: DatasetImageDto[];
+    /** Кнопка «Переместить в…» для текущего фото */
+    renderMove?: (image: DatasetImageDto) => React.ReactNode;
     index: number | null;
     onIndexChange: (index: number | null) => void;
 }
@@ -43,6 +45,7 @@ export function DatasetImageViewer({
     personaId,
     datasetId,
     images,
+    renderMove,
     index,
     onIndexChange,
 }: Props) {
@@ -241,7 +244,13 @@ export function DatasetImageViewer({
                             )}
                         </Box>
 
-                        <Box mt="auto">
+                        <Box
+                            mt="auto"
+                            display="flex"
+                            flexDirection="column"
+                            gap={1}
+                        >
+                            {renderMove?.(image)}
                             <StyledButton
                                 fullWidth
                                 color="error"

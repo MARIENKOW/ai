@@ -46,6 +46,7 @@ export const mapDataset = (dataset: DatasetWithCover): PersonaDatasetDto => {
     return {
         id: dataset.id,
         personaId: dataset.personaId,
+        kind: dataset.kind,
         name: dataset.name,
         note: dataset.note ?? null,
         imageCount: dataset._count.images,

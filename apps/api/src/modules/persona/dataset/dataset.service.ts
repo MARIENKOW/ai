@@ -33,6 +33,7 @@ import {
 import {
     CreatePersonaDatasetDtoOutput,
     DATASET_MAX_IMAGES,
+    MoveDatasetImagesDtoOutput,
     UpdateDatasetImageDtoOutput,
     UpdatePersonaDatasetDtoOutput,
 } from "@myorg/shared/form";
@@ -51,10 +52,12 @@ export class DatasetService {
         personaId: string,
     ): Promise<PersonaDatasetDto[]> {
         await assertPersonaAccess(this.prisma, actor, personaId);
+        await this.ensureReserve(personaId);
         const datasets = await this.prisma.personaDataset.findMany({
             where: { personaId },
             include: datasetInclude,
-            orderBy: { createdAt: "asc" },
+            // REGULAR раньше RESERVE (порядок enum) — «Запас» всегда последним
+            orderBy: [{ kind: "asc" }, { createdAt: "asc" }],
         });
         return datasets.map(mapDataset);
     }
@@ -92,7 +95,7 @@ export class DatasetService {
         id: string,
         { name, note, updatedAt }: UpdatePersonaDatasetDtoOutput,
     ): Promise<PersonaDatasetDto> {
-        await this.find(actor, personaId, id);
+        this.assertNotReserve(await this.find(actor, personaId, id));
 
         // Защита от одновременной правки — как у персоны
         const { count } = await this.prisma.personaDataset.updateMany({
@@ -113,7 +116,7 @@ export class DatasetService {
         personaId: string,
         id: string,
     ): Promise<void> {
-        await this.find(actor, personaId, id);
+        this.assertNotReserve(await this.find(actor, personaId, id));
         const { images, imageIds } = await this.collectImages({
             datasetId: id,
         });
@@ -269,7 +272,78 @@ export class DatasetService {
         await this.image.removeFiles(images);
     }
 
+    /**
+     * Перенос фото в другой набор этой же персоны (в том числе в «Запас» и обратно).
+     * Файлы не трогаем — меняется только набор; фото встают в конец целевого набора.
+     */
+    async moveImages(
+        actor: AdminActor,
+        personaId: string,
+        id: string,
+        { ids, toDatasetId }: MoveDatasetImagesDtoOutput,
+    ): Promise<void> {
+        await this.find(actor, personaId, id);
+        if (toDatasetId === id) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { toDatasetId: ["form.dataset.sameDataset"] },
+            });
+        }
+        const target = await this.find(actor, personaId, toDatasetId);
+        if (target._count.images + ids.length > DATASET_MAX_IMAGES) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { toDatasetId: ["form.dataset.full"] },
+            });
+        }
+
+        await this.prisma.$transaction(async (tx) => {
+            const found = await tx.datasetImage.count({
+                where: { datasetId: id, id: { in: ids } },
+            });
+            if (found !== ids.length) throw new NotFoundException();
+
+            const last = await tx.datasetImage.aggregate({
+                where: { datasetId: toDatasetId },
+                _max: { position: true },
+            });
+            const start = (last._max.position ?? -1) + 1;
+
+            // Порядок переноса — как в исходном наборе
+            const ordered = await tx.datasetImage.findMany({
+                where: { id: { in: ids } },
+                select: { id: true },
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+            });
+            for (const [i, { id: imageId }] of ordered.entries()) {
+                await tx.datasetImage.update({
+                    where: { id: imageId },
+                    data: { datasetId: toDatasetId, position: start + i },
+                });
+            }
+        });
+    }
+
     // ── Private ───────────────────────────────────────────────────────────────
+
+    /** «Запас» персоны — создаётся при первом обращении к наборам */
+    private async ensureReserve(personaId: string): Promise<void> {
+        const reserve = await this.prisma.personaDataset.findFirst({
+            where: { personaId, kind: "RESERVE" },
+            select: { id: true },
+        });
+        if (reserve) return;
+        await this.prisma.personaDataset.create({
+            // Имя показывает фронт из переводов; в БД — для читаемости
+            data: { personaId, kind: "RESERVE", name: "Reserve" },
+        });
+    }
+
+    private assertNotReserve(dataset: { kind: string }): void {
+        if (dataset.kind === "RESERVE") {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { name: ["form.dataset.reserveLocked"] },
+            });
+        }
+    }
 
     private async find(
         actor: AdminActor,

@@ -157,12 +157,17 @@ export const ENDPOINT = {
     },
     personas: {
         path: "personas",
-        avatar: { path: "avatar" },
+        avatar: {
+            path: "avatar",
+            fromDataset: { path: "from-dataset" },
+        },
+        appearance: { path: "appearance" },
         datasets: {
             path: "datasets",
             images: {
                 path: "images",
                 order: { path: "order" },
+                move: { path: "move" },
             },
         },
         models: { path: "models" },

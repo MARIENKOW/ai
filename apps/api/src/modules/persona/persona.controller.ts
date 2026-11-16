@@ -20,17 +20,22 @@ import { AvatarValidationPipe } from "@/infrastructure/file/img/pipes/avatar.pip
 import { AdminActor } from "@/modules/auth/auth.type";
 import { Auth, CurrentActor } from "@/modules/auth/decorators/auth.decorator";
 import { PersonaService } from "@/modules/persona/persona.service";
+import { PERSONA_LIST_MAX_LIMIT } from "@/modules/persona/persona.config";
 import { ImageDto, PagedResult, PersonaDto } from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
     CreatePersonaDtoOutput,
     CreatePersonaSchema,
+    PersonaAvatarFromDatasetDtoOutput,
+    PersonaAvatarFromDatasetSchema,
+    UpdatePersonaAppearanceDtoOutput,
+    UpdatePersonaAppearanceSchema,
     UpdatePersonaDtoOutput,
     UpdatePersonaSchema,
 } from "@myorg/shared/form";
 
 const { path } = FULL_PATH_ENDPOINT.personas;
-const { avatar } = ENDPOINT.personas;
+const { avatar, appearance } = ENDPOINT.personas;
 
 /** Права проверяет сервис: владелец — свои, SUPERADMIN — все */
 @Auth("ADMIN")
@@ -50,8 +55,8 @@ export class PersonaController {
         ownerId?: string,
     ): Promise<PagedResult<PersonaDto>> {
         return this.service.getAll(actor, {
-            page,
-            limit,
+            page: Math.max(page, 1),
+            limit: Math.min(Math.max(limit, 1), PERSONA_LIST_MAX_LIMIT),
             order,
             sortBy,
             query,
@@ -86,6 +91,16 @@ export class PersonaController {
         return this.service.update(actor, id, body);
     }
 
+    @Patch(`:id/${appearance.path}`)
+    updateAppearance(
+        @CurrentActor() actor: AdminActor,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(UpdatePersonaAppearanceSchema))
+        body: UpdatePersonaAppearanceDtoOutput,
+    ): Promise<PersonaDto> {
+        return this.service.updateAppearance(actor, id, body);
+    }
+
     @Delete(":id")
     delete(
         @CurrentActor() actor: AdminActor,
@@ -102,6 +117,16 @@ export class PersonaController {
         @UploadedFile(new AvatarValidationPipe()) file: Express.Multer.File,
     ): Promise<ImageDto> {
         return this.service.changeAvatar(actor, id, file);
+    }
+
+    @Post(`:id/${avatar.path}/${avatar.fromDataset.path}`)
+    avatarFromDataset(
+        @CurrentActor() actor: AdminActor,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(PersonaAvatarFromDatasetSchema))
+        body: PersonaAvatarFromDatasetDtoOutput,
+    ): Promise<ImageDto> {
+        return this.service.avatarFromDataset(actor, id, body.datasetImageId);
     }
 
     @Delete(`:id/${avatar.path}`)

@@ -1,14 +1,20 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { Box, ListItemIcon } from "@mui/material";
+import { useState } from "react";
+import { Box, DialogContent, DialogTitle, ListItemIcon } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddPhotoAlternateOutlinedIcon from "@mui/icons-material/AddPhotoAlternateOutlined";
+import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
+import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import { useTranslations } from "next-intl";
 import { PersonaDatasetDto } from "@myorg/shared/dto";
 import LoadingElement from "@/components/feedback/LoadingElement";
+import { StyledDialog } from "@/components/ui/StyledDialog";
+import { StyledButton } from "@/components/ui/StyledButton";
+import DatasetEditForm from "@/components/form/DatasetEditForm";
 import ErrorHandlerElement from "@/components/feedback/error/ErrorHandlerElement";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledIconButton } from "@/components/ui/StyledIconButton";
@@ -20,55 +26,54 @@ import { DatasetImageGrid } from "@/components/persona/photos/DatasetImageGrid";
 import { DatasetImageViewer } from "@/components/persona/photos/DatasetImageViewer";
 import { DatasetSelectionBar } from "@/components/persona/photos/DatasetSelectionBar";
 import { DatasetTips } from "@/components/persona/photos/DatasetTips";
+import { MoveToMenu } from "@/components/persona/photos/MoveToMenu";
+import { useDatasetName } from "@/components/persona/photos/useDatasetName";
 import { useConfirm } from "@/hooks/useConfirm";
-import { usePrompt } from "@/hooks/usePrompt";
 import { useDataset } from "@/hooks/tanstack/useDatasets";
+import { useAvatarFromDataset } from "@/hooks/tanstack/usePersonaMutations";
 import {
     useDeleteDataset,
     useDeleteDatasetImages,
-    useRenameDataset,
-    useReorderImages,
+    useMoveDatasetImages,
 } from "@/hooks/tanstack/useDatasetMutations";
 
 interface Props {
     personaId: string;
     summary: PersonaDatasetDto;
+    /** Все наборы персоны — для «Переместить в…» */
+    datasets: PersonaDatasetDto[];
+    selected: Set<string>;
+    onToggle: (id: string) => void;
+    onClearSelection: () => void;
     onDeleted: () => void;
 }
 
-export function DatasetPanel({ personaId, summary, onDeleted }: Props) {
+export function DatasetPanel({
+    personaId,
+    summary,
+    datasets,
+    selected,
+    onToggle,
+    onClearSelection,
+    onDeleted,
+}: Props) {
     const t = useTranslations();
+    const nameOf = useDatasetName();
+    const reserve = summary.kind === "RESERVE";
     const { data, error, refetch } = useDataset(personaId, summary.id);
     const { confirm, confirmDialog } = useConfirm();
-    const { prompt, promptDialog } = usePrompt();
-    const rename = useRenameDataset(personaId);
     const removeSet = useDeleteDataset(personaId);
-    const reorder = useReorderImages(personaId, summary.id);
     const removeImages = useDeleteDatasetImages(personaId, summary.id);
+    const move = useMoveDatasetImages(personaId, summary.id);
+    const cover = useAvatarFromDataset(personaId);
 
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const [selected, setSelected] = useState<Set<string>>(new Set());
     const [viewer, setViewer] = useState<number | null>(null);
+    const [editOpen, setEditOpen] = useState(false);
 
-    const toggle = useCallback((id: string) => {
-        setSelected((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-    }, []);
-
-    const handleRename = async () => {
+    const handleEdit = () => {
         setAnchor(null);
-        const name = await prompt({
-            title: t("pages.admin.personas.photos.rename"),
-            label: t("pages.admin.personas.photos.setName"),
-            defaultValue: summary.name,
-        });
-        if (name?.trim() && name.trim() !== summary.name) {
-            rename.mutate({ dataset: data ?? summary, name: name.trim() });
-        }
+        setEditOpen(true);
     };
 
     const handleDeleteSet = async () => {
@@ -90,86 +95,141 @@ export function DatasetPanel({ personaId, summary, onDeleted }: Props) {
             }),
         });
         if (!ok) return;
-        removeImages.mutate(ids, { onSuccess: () => setSelected(new Set()) });
+        removeImages.mutate(ids, { onSuccess: onClearSelection });
     };
+
+    const moveTo = (ids: string[], to: PersonaDatasetDto) =>
+        move.mutate(
+            { ids, to, toName: nameOf(to) },
+            { onSuccess: onClearSelection },
+        );
 
     const images = data?.images ?? [];
 
     return (
         <Box display="flex" flexDirection="column" gap={2} minWidth={0}>
             {confirmDialog}
-            {promptDialog}
+            <StyledDialog
+                open={editOpen}
+                onClose={() => setEditOpen(false)}
+                fullWidth
+                maxWidth="xs"
+            >
+                <DialogTitle sx={{ pb: 1 }}>
+                    {t("pages.admin.personas.photos.edit")}
+                </DialogTitle>
+                <DialogContent sx={{ pt: "7px !important" }}>
+                    {editOpen && (
+                        <DatasetEditForm
+                            personaId={personaId}
+                            dataset={data ?? summary}
+                            onClose={() => setEditOpen(false)}
+                        />
+                    )}
+                </DialogContent>
+            </StyledDialog>
 
             {/* Шапка набора */}
             <Box
-                sx={{
+                sx={(theme) => ({
                     p: 2,
                     borderRadius: 3,
                     border: "1px solid",
-                    borderColor: "divider",
-                    bgcolor: "background.paper",
+                    borderColor: reserve
+                        ? alpha(theme.palette.warning.main, 0.4)
+                        : "divider",
+                    bgcolor: reserve
+                        ? alpha(theme.palette.warning.main, 0.05)
+                        : "background.paper",
                     display: "flex",
                     flexDirection: "column",
                     gap: 1.5,
-                }}
+                })}
             >
                 <Box display="flex" alignItems="center" gap={1}>
+                    {reserve && (
+                        <Inventory2OutlinedIcon
+                            sx={{ color: "warning.main" }}
+                        />
+                    )}
                     <Box flex={1} minWidth={0}>
                         <StyledTypography
                             variant="h6"
                             fontWeight={800}
                             noWrap
-                            title={summary.name}
+                            title={nameOf(summary)}
                         >
-                            {summary.name}
+                            {nameOf(summary)}
                         </StyledTypography>
-                        {summary.note && (
+                        {reserve ? (
                             <StyledTypography
                                 variant="body2"
                                 color="text.secondary"
                             >
-                                {summary.note}
+                                {t("pages.admin.personas.photos.reserve.hint")}
                             </StyledTypography>
+                        ) : (
+                            summary.note && (
+                                <StyledTypography
+                                    variant="body2"
+                                    color="text.secondary"
+                                >
+                                    {summary.note}
+                                </StyledTypography>
+                            )
                         )}
                     </Box>
-                    <StyledIconButton
-                        onClick={(e) => setAnchor(e.currentTarget)}
-                    >
-                        <MoreVertIcon />
-                    </StyledIconButton>
-                    <StyledMenu
-                        anchorEl={anchor}
-                        open={!!anchor}
-                        onClose={() => setAnchor(null)}
-                        anchorOrigin={{
-                            vertical: "bottom",
-                            horizontal: "right",
-                        }}
-                        transformOrigin={{
-                            vertical: "top",
-                            horizontal: "right",
-                        }}
-                    >
-                        <StyledMenuItem onClick={handleRename}>
-                            <ListItemIcon>
-                                <EditOutlinedIcon fontSize="small" />
-                            </ListItemIcon>
-                            {t("pages.admin.personas.photos.rename")}
-                        </StyledMenuItem>
-                        <StyledMenuItem
-                            onClick={handleDeleteSet}
-                            sx={{ color: "error.main" }}
-                        >
-                            <ListItemIcon sx={{ color: "inherit" }}>
-                                <DeleteOutlineIcon fontSize="small" />
-                            </ListItemIcon>
-                            {t("pages.admin.personas.photos.deleteSet")}
-                        </StyledMenuItem>
-                    </StyledMenu>
+                    {/* «Запас» нельзя переименовать или удалить */}
+                    {!reserve && (
+                        <>
+                            <StyledIconButton
+                                onClick={(e) => setAnchor(e.currentTarget)}
+                            >
+                                <MoreVertIcon />
+                            </StyledIconButton>
+                            <StyledMenu
+                                anchorEl={anchor}
+                                open={!!anchor}
+                                onClose={() => setAnchor(null)}
+                                anchorOrigin={{
+                                    vertical: "bottom",
+                                    horizontal: "right",
+                                }}
+                                transformOrigin={{
+                                    vertical: "top",
+                                    horizontal: "right",
+                                }}
+                            >
+                                <StyledMenuItem onClick={handleEdit}>
+                                    <ListItemIcon>
+                                        <EditOutlinedIcon fontSize="small" />
+                                    </ListItemIcon>
+                                    {t("pages.admin.personas.photos.edit")}
+                                </StyledMenuItem>
+                                <StyledMenuItem
+                                    onClick={handleDeleteSet}
+                                    sx={{ color: "error.main" }}
+                                >
+                                    <ListItemIcon sx={{ color: "inherit" }}>
+                                        <DeleteOutlineIcon fontSize="small" />
+                                    </ListItemIcon>
+                                    {t("pages.admin.personas.photos.deleteSet")}
+                                </StyledMenuItem>
+                            </StyledMenu>
+                        </>
+                    )}
                 </Box>
-                <DatasetProgress
-                    count={data?.imageCount ?? summary.imageCount}
-                />
+                {reserve ? (
+                    <StyledTypography variant="subtitle2" fontWeight={700}>
+                        {t("pages.admin.personas.photos.photosCount", {
+                            count: data?.imageCount ?? summary.imageCount,
+                        })}
+                    </StyledTypography>
+                ) : (
+                    <DatasetProgress
+                        count={data?.imageCount ?? summary.imageCount}
+                    />
+                )}
             </Box>
 
             {error && !data ? (
@@ -179,18 +239,32 @@ export function DatasetPanel({ personaId, summary, onDeleted }: Props) {
             ) : images.length === 0 ? (
                 <Box display="flex" flexDirection="column" gap={2}>
                     <Box textAlign="center" py={2} color="text.secondary">
-                        <AddPhotoAlternateOutlinedIcon
-                            sx={{ fontSize: 48, color: "text.disabled" }}
-                        />
+                        {reserve ? (
+                            <Inventory2OutlinedIcon
+                                sx={{ fontSize: 48, color: "text.disabled" }}
+                            />
+                        ) : (
+                            <AddPhotoAlternateOutlinedIcon
+                                sx={{ fontSize: 48, color: "text.disabled" }}
+                            />
+                        )}
                         <StyledTypography
                             variant="h6"
                             fontWeight={700}
                             color="text.primary"
                         >
-                            {t("pages.admin.personas.photos.empty.title")}
+                            {t(
+                                reserve
+                                    ? "pages.admin.personas.photos.reserve.emptyTitle"
+                                    : "pages.admin.personas.photos.empty.title",
+                            )}
                         </StyledTypography>
                         <StyledTypography variant="body2">
-                            {t("pages.admin.personas.photos.empty.hint")}
+                            {t(
+                                reserve
+                                    ? "pages.admin.personas.photos.reserve.emptyHint"
+                                    : "pages.admin.personas.photos.empty.hint",
+                            )}
                         </StyledTypography>
                     </Box>
                     <DatasetUploader
@@ -198,7 +272,7 @@ export function DatasetPanel({ personaId, summary, onDeleted }: Props) {
                         datasetId={summary.id}
                         large
                     />
-                    <DatasetTips defaultOpen />
+                    {!reserve && <DatasetTips defaultOpen />}
                 </Box>
             ) : (
                 <>
@@ -206,22 +280,29 @@ export function DatasetPanel({ personaId, summary, onDeleted }: Props) {
                         personaId={personaId}
                         datasetId={summary.id}
                     />
-                    <DatasetTips />
+                    {!reserve && <DatasetTips />}
                     <StyledTypography variant="caption" color="text.disabled">
                         {t("pages.admin.personas.photos.drag")}
                     </StyledTypography>
                     <DatasetImageGrid
                         images={images}
                         selected={selected}
-                        onToggle={toggle}
+                        onToggle={onToggle}
                         onOpen={setViewer}
-                        onReorder={(ordered) => reorder.mutate(ordered)}
                     />
                     <DatasetSelectionBar
                         count={selected.size}
                         loading={removeImages.isPending}
                         onDelete={handleDeleteSelected}
-                        onClear={() => setSelected(new Set())}
+                        onClear={onClearSelection}
+                        moveMenu={
+                            <MoveToMenu
+                                datasets={datasets}
+                                currentId={summary.id}
+                                loading={move.isPending}
+                                onMove={(to) => moveTo([...selected], to)}
+                            />
+                        }
                     />
                     <DatasetImageViewer
                         personaId={personaId}
@@ -229,6 +310,29 @@ export function DatasetPanel({ personaId, summary, onDeleted }: Props) {
                         images={images}
                         index={viewer}
                         onIndexChange={setViewer}
+                        renderMove={(image) => (
+                            <>
+                                <StyledButton
+                                    fullWidth
+                                    variant="outlined"
+                                    startIcon={<AccountCircleOutlinedIcon />}
+                                    loading={cover.isPending}
+                                    onClick={() => cover.mutate(image.id)}
+                                >
+                                    {t(
+                                        "pages.admin.personas.photos.viewer.makeCover",
+                                    )}
+                                </StyledButton>
+                                <MoveToMenu
+                                    datasets={datasets}
+                                    currentId={summary.id}
+                                    size="medium"
+                                    fullWidth
+                                    loading={move.isPending}
+                                    onMove={(to) => moveTo([image.id], to)}
+                                />
+                            </>
+                        )}
                     />
                 </>
             )}

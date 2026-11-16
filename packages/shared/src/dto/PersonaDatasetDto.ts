@@ -16,9 +16,13 @@ export interface DatasetImageDto {
     createdAt: string;
 }
 
+/** REGULAR — обычный набор; RESERVE — «Запас» персоны (не для обучения) */
+export type DatasetKind = "REGULAR" | "RESERVE";
+
 export interface PersonaDatasetDto {
     id: string;
     personaId: string;
+    kind: DatasetKind;
     name: string;
     note: string | null;
     imageCount: number;

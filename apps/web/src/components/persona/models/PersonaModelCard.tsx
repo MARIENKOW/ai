@@ -11,6 +11,7 @@ import PhotoLibraryOutlinedIcon from "@mui/icons-material/PhotoLibraryOutlined";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import ModelTrainingIcon from "@mui/icons-material/ModelTraining";
+import SellOutlinedIcon from "@mui/icons-material/SellOutlined";
 import { useTranslations } from "next-intl";
 import { PersonaDatasetDto, PersonaModelDto } from "@myorg/shared/dto";
 import { Link } from "@/i18n/navigation";
@@ -25,6 +26,7 @@ import { StyledDivider } from "@/components/ui/StyledDivider";
 import { PURPOSE_ICON } from "@/components/form/PersonaModelForm";
 import { personaTabHref } from "@/components/persona/PersonaTabs";
 import { useConfirm } from "@/hooks/useConfirm";
+import { CopyToClipboard } from "@/components/features/CopyToClipboard";
 import { useDeletePersonaModel } from "@/hooks/tanstack/usePersonaModels";
 
 /** Минимум фото в наборе, чтобы обучение имело смысл (как жёлтая зона в DatasetProgress) */
@@ -177,6 +179,38 @@ export function PersonaModelCard({ model, dataset, onEdit }: Props) {
                         >
                             {model.note}
                         </StyledTypography>
+                    )}
+
+                    {/* Триггер-слово — его пишут в промпте, чтобы появилась персона */}
+                    {model.triggerWord && (
+                        <Box display="flex" alignItems="center" gap={1}>
+                            <SellOutlinedIcon
+                                sx={{ fontSize: 18, color: "text.secondary" }}
+                            />
+                            <Box
+                                component="code"
+                                sx={(theme) => ({
+                                    px: 0.75,
+                                    py: 0.25,
+                                    borderRadius: 1,
+                                    fontSize: 13,
+                                    fontFamily: "monospace",
+                                    bgcolor: alpha(
+                                        theme.palette.primary.main,
+                                        0.08,
+                                    ),
+                                    color: "primary.main",
+                                })}
+                            >
+                                {model.triggerWord}
+                            </Box>
+                            <CopyToClipboard
+                                value={model.triggerWord}
+                                successMessage={t(
+                                    "pages.admin.personas.modelsTab.card.copied",
+                                )}
+                            />
+                        </Box>
                     )}
 
                     {/* Базовая модель */}

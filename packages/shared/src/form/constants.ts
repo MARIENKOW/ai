@@ -14,6 +14,10 @@ export const INVITATION_NOTE_MAX_LENGTH = 100;
 export const PERSONA_NAME_MAX_LENGTH = 50;
 export const PERSONA_NOTE_MAX_LENGTH = 500;
 export const DATASET_CAPTION_MAX_LENGTH = 2000;
+/** Паспорт внешности: только взрослые персонажи */
+export const APPEARANCE_AGE_MIN = 18;
+export const APPEARANCE_AGE_MAX = 80;
+export const APPEARANCE_TEXT_MAX = 300;
 /** Фото за один запрос загрузки */
 export const DATASET_UPLOAD_MAX_FILES = 20;
 /** Фото в одном наборе (для LoRA обычно 25–40) */

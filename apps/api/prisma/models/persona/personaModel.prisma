@@ -9,6 +9,10 @@ model PersonaModel {
     // id базовой модели из реестра в коде (apps/api/src/modules/ai-models/registry)
     baseModelId String
 
+    // Триггер-слово LoRA: редкое слово, к которому при обучении «привязывается» внешность.
+    // Ставится в подписи фото и в промпты генерации. null — у старых записей (подставляется при чтении)
+    triggerWord String?
+
     personaId String
     persona   Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
 

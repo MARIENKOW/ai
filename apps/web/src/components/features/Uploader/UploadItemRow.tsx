@@ -216,6 +216,15 @@ export function UploadItemRow({
                         ? ` · ${formatBytes(item.speed)}/s`
                         : ""}
                 </StyledTypography>
+                {item.status === "error" && item.error && (
+                    <StyledTypography
+                        variant="caption"
+                        color="error.main"
+                        sx={{ display: "block", mt: 0.25, lineHeight: 1.3 }}
+                    >
+                        {item.error}
+                    </StyledTypography>
+                )}
             </Box>
 
             {isCancellable(item.status) && (

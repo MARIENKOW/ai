@@ -27,7 +27,7 @@ const { all, enabled, defaults } = ENDPOINT.aiModels;
 export class AiModelsController {
     constructor(private readonly service: AiModelsService) {}
 
-    /** Доступные модели (включены и запускаются на этом железе), опционально по умению */
+    /** Доступные модели (включены и запускаются на этом железе); ?capability=A,B — умеют все */
     @Get()
     @Auth("ADMIN")
     getAvailable(

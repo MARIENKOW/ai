@@ -29,14 +29,19 @@ export class AiModelsService {
         return this.overview(() => true);
     }
 
-    /** Только включённые и запускаемые на этом железе — для выбора в интерфейсе */
+    /**
+     * Только включённые и запускаемые на этом железе — для выбора в интерфейсе.
+     * capability — одно умение или несколько через запятую: модель должна уметь все.
+     */
     async getAvailable(capability?: string): Promise<AiModelsOverviewDto> {
-        const cap = capability ? this.parseCapability(capability) : null;
+        const caps = capability
+            ? capability.split(",").map((c) => this.parseCapability(c.trim()))
+            : [];
         return this.overview(
             (model, enabled) =>
                 enabled &&
                 this.isRunnable(model) &&
-                (!cap || model.capabilities.includes(cap)),
+                caps.every((c) => model.capabilities.includes(c)),
         );
     }
 
@@ -110,16 +115,17 @@ export class AiModelsService {
     }
 
     /**
-     * Можно ли сейчас использовать модель для умения: есть в реестре, умеет,
+     * Можно ли сейчас использовать модель: есть в реестре, умеет все нужные умения,
      * включена SUPERADMIN-ом и запускается на этом железе.
      */
     async isAvailable(
         modelId: string,
-        capability: AiCapability,
+        capabilities: AiCapability[],
     ): Promise<boolean> {
         const model = getModel(modelId);
         if (
-            !model?.capabilities.includes(capability) ||
+            !model ||
+            !capabilities.every((c) => model.capabilities.includes(c)) ||
             !this.isRunnable(model)
         ) {
             return false;

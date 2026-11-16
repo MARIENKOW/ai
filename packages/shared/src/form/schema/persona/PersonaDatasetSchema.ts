@@ -62,5 +62,15 @@ export type DeleteDatasetImagesDtoOutput = z.infer<
     typeof DeleteDatasetImagesSchema
 >;
 
+/** Перенос фото в другой набор той же персоны (или в «Запас») */
+export const MoveDatasetImagesSchema = z.object({
+    ids: DatasetImageIds,
+    toDatasetId: z.uuid(),
+});
+
+export type MoveDatasetImagesDtoOutput = z.infer<
+    typeof MoveDatasetImagesSchema
+>;
+
 /** Поле формы загрузки (для ошибок валидации файлов) */
 export type UploadDatasetImagesInput = { images: File[] };

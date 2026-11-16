@@ -5,7 +5,10 @@ import {
     Logger,
     NotFoundException,
 } from "@nestjs/common";
+import * as fs from "fs/promises";
+import * as path from "path";
 import { FileEntityType, Prisma } from "@/generated/prisma";
+import { resolveFolder } from "@/infrastructure/file/file.utils";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { ImageService } from "@/infrastructure/file/img/image.service";
 import { ValidationException } from "@/common/exception/validation.exception";
@@ -24,6 +27,7 @@ import { ImageDto, PagedResult, PersonaDto } from "@myorg/shared/dto";
 import {
     AvatarAdminInput,
     CreatePersonaDtoOutput,
+    UpdatePersonaAppearanceDtoOutput,
     UpdatePersonaDtoOutput,
 } from "@myorg/shared/form";
 
@@ -178,6 +182,53 @@ export class PersonaService {
         }
 
         return newImage;
+    }
+
+    /** Паспорт внешности; пустой (ни одного поля) хранится как null */
+    async updateAppearance(
+        actor: AdminActor,
+        id: string,
+        { appearance, updatedAt }: UpdatePersonaAppearanceDtoOutput,
+    ): Promise<PersonaDto> {
+        await this.find(actor, id);
+        const filled = Object.values(appearance).some(
+            (v) => v !== undefined && v !== "" && v !== false,
+        );
+        const { count } = await this.prisma.persona.updateMany({
+            where: { id, updatedAt: new Date(updatedAt) },
+            data: { appearance: filled ? appearance : Prisma.DbNull },
+        });
+        if (count === 0) throw new ConflictException("persona.conflict");
+        return this.get(actor, id);
+    }
+
+    /**
+     * Обложка из фото набора этой персоны: берём оригинал с диска и делаем из него
+     * обычный аватар (webp 512, поворот по EXIF) — дальше как при загрузке файла.
+     */
+    async avatarFromDataset(
+        actor: AdminActor,
+        id: string,
+        datasetImageId: string,
+    ): Promise<ImageDto> {
+        await this.find(actor, id);
+        const source = await this.prisma.datasetImage.findFirst({
+            where: { id: datasetImageId, dataset: { personaId: id } },
+            include: { original: true },
+        });
+        if (!source) throw new NotFoundException();
+
+        const { original } = source;
+        const buffer = await fs.readFile(
+            path.join(resolveFolder(original.entityType), original.filename),
+        );
+        const file = {
+            buffer,
+            mimetype: original.mimeType,
+            originalname: original.filename,
+            size: buffer.length,
+        } as Express.Multer.File;
+        return this.changeAvatar(actor, id, file);
     }
 
     async deleteAvatar(actor: AdminActor, id: string): Promise<void> {

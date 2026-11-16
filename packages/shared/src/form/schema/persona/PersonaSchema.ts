@@ -16,5 +16,14 @@ export const UpdatePersonaSchema = z.object({
     updatedAt: z.iso.datetime(),
 });
 
+/** Сделать обложкой персоны фото из её набора */
+export const PersonaAvatarFromDatasetSchema = z.object({
+    datasetImageId: z.uuid(),
+});
+
+export type PersonaAvatarFromDatasetDtoOutput = z.infer<
+    typeof PersonaAvatarFromDatasetSchema
+>;
+
 export type UpdatePersonaDtoInput = z.input<typeof UpdatePersonaSchema>;
 export type UpdatePersonaDtoOutput = z.infer<typeof UpdatePersonaSchema>;

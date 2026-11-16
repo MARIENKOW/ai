@@ -1,9 +1,11 @@
 // Набор фото персоны (датасет) — «ядро» внешности.
 // Один набор может использоваться несколькими моделями персоны.
+// kind = RESERVE — «Запас»: один на персону, фото «на потом», в обучении не участвует.
 model PersonaDataset {
-    id   String  @id @default(uuid())
+    id   String      @id @default(uuid())
     name String
     note String?
+    kind DatasetKind @default(REGULAR)
 
     personaId String
     persona   Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
@@ -14,7 +16,7 @@ model PersonaDataset {
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
-    @@index([personaId])
+    @@index([personaId, kind])
     @@map("persona_datasets")
 }
 
@@ -49,4 +51,9 @@ enum DatasetImageSource {
     UPLOAD    // загружено вручную
     GENERATED // сгенерировано по промпту
     AUGMENTED // получено через «Дополнить» из других фото
+}
+
+enum DatasetKind {
+    REGULAR // обычный набор — для обучения
+    RESERVE // «Запас» персоны
 }

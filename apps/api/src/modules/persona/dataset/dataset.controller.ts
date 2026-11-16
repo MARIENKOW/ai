@@ -34,6 +34,8 @@ import {
     DATASET_UPLOAD_MAX_FILES,
     DeleteDatasetImagesDtoOutput,
     DeleteDatasetImagesSchema,
+    MoveDatasetImagesDtoOutput,
+    MoveDatasetImagesSchema,
     ReorderDatasetImagesDtoOutput,
     ReorderDatasetImagesSchema,
     UpdateDatasetImageDtoOutput,
@@ -117,6 +119,18 @@ export class DatasetController {
         files: Express.Multer.File[],
     ): Promise<DatasetImageDto[]> {
         return this.service.uploadImages(actor, personaId, id, files);
+    }
+
+    /** Перенести фото в другой набор этой персоны (или в «Запас») */
+    @Post(`:id/${images.path}/${images.move.path}`)
+    moveImages(
+        @CurrentActor() actor: AdminActor,
+        @Param("personaId", ParseUUIDPipe) personaId: string,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(MoveDatasetImagesSchema))
+        body: MoveDatasetImagesDtoOutput,
+    ): Promise<void> {
+        return this.service.moveImages(actor, personaId, id, body);
     }
 
     // order объявлен раньше :imageId — иначе "order" поймается как id
