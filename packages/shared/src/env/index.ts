@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Email, Password } from "../form/fields";
+import { COMPUTE_PROFILES } from "../dto/AiModelDto";
 
 const boolStr = z.enum(["true", "false"]).transform((v) => v === "true");
 const csvString = z.string().transform((v) =>
@@ -29,6 +30,9 @@ export const serverEnvSchema = z
         REDIS_HOST: z.string().min(1),
         REDIS_PORT: z.coerce.number().int().positive().default(6379),
         REDIS_PASSWORD: z.string().min(16),
+
+        // Железо для моделей: mac — эксперименты, nvidia — полноценно
+        COMPUTE_PROFILE: z.enum(COMPUTE_PROFILES).default("mac"),
 
         // SMTP
         SMTP_HOST: z.string().min(1),

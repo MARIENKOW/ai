@@ -20,6 +20,7 @@ import { AdminManagementModule } from "@/modules/admin/management/adminManagemen
 import { UserManagementModule } from "@/modules/admin/userManagement/userManagement.module";
 import { QueueModule } from "@/infrastructure/queue/queue.module";
 import { GenerationModule } from "@/modules/generation/generation.module";
+import { AiModelsModule } from "@/modules/ai-models/ai-models.module";
 @Module({
     imports: [
         CoreModule,
@@ -37,6 +38,7 @@ import { GenerationModule } from "@/modules/generation/generation.module";
         BlogModule,
         QueueModule,
         GenerationModule,
+        AiModelsModule,
         I18nModule.forRoot({
             loaderOptions: {},
             fallbackLanguage: defaultLanguage,

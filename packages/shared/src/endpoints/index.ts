@@ -149,6 +149,12 @@ export const ENDPOINT = {
     generation: {
         path: "generation",
     },
+    aiModels: {
+        path: "ai-models",
+        all: { path: "all" },
+        enabled: { path: "enabled" },
+        defaults: { path: "defaults" },
+    },
     resetPasswordToken: {
         path: "reset-password-token",
         user: {
