@@ -200,7 +200,10 @@ export default function AdminManagementItem({ admin }: { admin: AdminManagementD
                     }}
                 >
                     <BlockAdminButton admin={admin} />
-                    <DeleteAdminButton adminId={admin.id} />
+                    <DeleteAdminButton
+                        adminId={admin.id}
+                        personaCount={admin.personaCount}
+                    />
                 </Box>
             </Box>
         </>

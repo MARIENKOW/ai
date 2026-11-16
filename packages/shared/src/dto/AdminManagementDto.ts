@@ -9,5 +9,7 @@ export type AdminManagementDto = {
     lastSeenAt: string | null;
     lastLoginAt: string | null;
     activeSessions: number;
+    /** Сколько персон удалится вместе с админом */
+    personaCount: number;
     avatar: ImageDto | null;
 };

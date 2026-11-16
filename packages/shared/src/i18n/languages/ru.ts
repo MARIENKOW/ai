@@ -267,6 +267,9 @@ export const ru = {
                 lastLogin: "Вход {time}",
                 joined: "Зарегистрирован {time}",
                 noSessions: "Нет активных сессий",
+                deleteWarning:
+                    "Вместе с администратором будут удалены все его персоны ({count}) — фото, наборы и модели. Отменить нельзя.",
+                deleteWarningEmpty: "Отменить нельзя.",
                 actions: {
                     block: "Заблокировать",
                     unblock: "Разблокировать",

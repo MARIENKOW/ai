@@ -6,10 +6,11 @@ import { mapImage } from "@/infrastructure/file/img/image.mapper";
 import { mapSessionAdminView } from "@/modules/auth/admin/session/session.admin.mapper";
 import { Prisma } from "@/generated/prisma";
 import { UpdateNoteAdminManagementDtoOutput } from "@myorg/shared/form";
+import { PersonaService } from "@/modules/persona/persona.service";
 
 const include = {
     avatar: true,
-    _count: { select: { sessions: true } },
+    _count: { select: { sessions: true, personas: true } },
 } satisfies Prisma.AdminInclude;
 
 type AdminWithData = Prisma.AdminGetPayload<{ include: typeof include }>;
@@ -19,6 +20,7 @@ export class AdminManagementService {
     constructor(
         private prisma: PrismaService,
         private adminService: AdminService,
+        private personaService: PersonaService,
     ) {}
 
     private map(admin: AdminWithData): AdminManagementDto {
@@ -31,6 +33,7 @@ export class AdminManagementService {
             lastSeenAt: admin.lastSeenAt?.toISOString() ?? null,
             lastLoginAt: admin.lastLoginAt?.toISOString() ?? null,
             activeSessions: admin._count.sessions,
+            personaCount: admin._count.personas,
             avatar: admin.avatar ? mapImage(admin.avatar) : null,
         };
     }
@@ -110,6 +113,9 @@ export class AdminManagementService {
 
     async delete(id: string): Promise<void> {
         await this.findAdmin(id);
+        // Сначала персоны с файлами, потом аккаунт: наоборот — строки удалились бы
+        // каскадом, а файлы персон остались бы на диске
+        await this.personaService.deleteAllOfOwner(id);
         await this.adminService.deleteAccount(id);
     }
 

@@ -268,6 +268,9 @@ export const en: MessageStructure = {
                 lastLogin: "Login {time}",
                 joined: "Joined {time}",
                 noSessions: "No active sessions",
+                deleteWarning:
+                    "All of this administrator's personas ({count}) will be deleted too — photos, sets and models. This cannot be undone.",
+                deleteWarningEmpty: "This cannot be undone.",
                 actions: {
                     block: "Block",
                     unblock: "Unblock",

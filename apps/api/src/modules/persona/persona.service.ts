@@ -127,42 +127,21 @@ export class PersonaService {
         return this.get(actor, id);
     }
 
-    /**
-     * Удаляет персону со всем содержимым и файлами.
-     * relationMode="prisma" чистит только строки, файлы — наша забота:
-     * сначала собираем картинки, потом одной транзакцией удаляем строки,
-     * потом файлы (ошибка с файлом только логируется — запись уже удалена).
-     */
     async delete(actor: AdminActor, id: string): Promise<void> {
-        const persona = await this.find(actor, id);
+        await this.find(actor, id);
+        await this.deletePersonas([id]);
+    }
 
-        const datasetImages = await this.prisma.datasetImage.findMany({
-            where: { dataset: { personaId: id } },
-            select: { originalId: true, trainId: true },
+    /**
+     * Все персоны админа — при удалении его аккаунта (вызывает только SUPERADMIN-код).
+     * Без этого relationMode="prisma" удалил бы строки каскадом, а файлы остались бы на диске.
+     */
+    async deleteAllOfOwner(ownerId: string): Promise<void> {
+        const personas = await this.prisma.persona.findMany({
+            where: { ownerId },
+            select: { id: true },
         });
-        const imageIds = [
-            ...(persona.avatarId ? [persona.avatarId] : []),
-            ...datasetImages.flatMap((d) =>
-                d.trainId ? [d.originalId, d.trainId] : [d.originalId],
-            ),
-        ];
-        const images = await this.prisma.image.findMany({
-            where: { id: { in: imageIds } },
-            select: { id: true, entityType: true, filename: true },
-        });
-
-        await this.prisma.$transaction([
-            // DatasetImage держит оригинал с onDelete: Restrict — удаляем его первым
-            this.prisma.datasetImage.deleteMany({
-                where: { dataset: { personaId: id } },
-            }),
-            this.prisma.personaDataset.deleteMany({ where: { personaId: id } }),
-            this.prisma.personaModel.deleteMany({ where: { personaId: id } }),
-            this.prisma.persona.delete({ where: { id } }),
-            this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
-        ]);
-
-        await this.image.removeFiles(images);
+        await this.deletePersonas(personas.map((p) => p.id));
     }
 
     // ── Avatar ────────────────────────────────────────────────────────────────
@@ -209,6 +188,51 @@ export class PersonaService {
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
+
+    /**
+     * Удаляет персоны со всем содержимым и файлами.
+     * relationMode="prisma" чистит только строки, файлы — наша забота:
+     * сначала собираем картинки, потом одной транзакцией удаляем строки,
+     * потом файлы (ошибка с файлом только логируется — записи уже удалены).
+     */
+    private async deletePersonas(ids: string[]): Promise<void> {
+        if (ids.length === 0) return;
+        const byPersona = { personaId: { in: ids } };
+
+        const [personas, datasetImages] = await Promise.all([
+            this.prisma.persona.findMany({
+                where: { id: { in: ids } },
+                select: { avatarId: true },
+            }),
+            this.prisma.datasetImage.findMany({
+                where: { dataset: byPersona },
+                select: { originalId: true, trainId: true },
+            }),
+        ]);
+        const imageIds = [
+            ...personas.flatMap((p) => (p.avatarId ? [p.avatarId] : [])),
+            ...datasetImages.flatMap((d) =>
+                d.trainId ? [d.originalId, d.trainId] : [d.originalId],
+            ),
+        ];
+        const images = await this.prisma.image.findMany({
+            where: { id: { in: imageIds } },
+            select: { entityType: true, filename: true },
+        });
+
+        await this.prisma.$transaction([
+            // DatasetImage держит оригинал с onDelete: Restrict — удаляем его первым
+            this.prisma.datasetImage.deleteMany({
+                where: { dataset: byPersona },
+            }),
+            this.prisma.personaDataset.deleteMany({ where: byPersona }),
+            this.prisma.personaModel.deleteMany({ where: byPersona }),
+            this.prisma.persona.deleteMany({ where: { id: { in: ids } } }),
+            this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
+        ]);
+
+        await this.image.removeFiles(images);
+    }
 
     private async find(
         actor: AdminActor,

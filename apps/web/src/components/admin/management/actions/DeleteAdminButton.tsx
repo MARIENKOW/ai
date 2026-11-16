@@ -10,9 +10,10 @@ import { useDeleteAdmin } from "@/hooks/tanstack/useAdminMutations";
 
 interface Props {
     adminId: AdminManagementDto["id"];
+    personaCount: AdminManagementDto["personaCount"];
 }
 
-export function DeleteAdminButton({ adminId }: Props) {
+export function DeleteAdminButton({ adminId, personaCount }: Props) {
     const t = useTranslations();
     const { confirm, confirmDialog } = useConfirm();
     const { mutate, isPending } = useDeleteAdmin();
@@ -20,6 +21,13 @@ export function DeleteAdminButton({ adminId }: Props) {
     const handle = async () => {
         const ok = await confirm({
             title: t("pages.admin.admins.actions.delete") + "?",
+            // Вместе с админом удаляются все его персоны — предупреждаем явно
+            description:
+                personaCount > 0
+                    ? t("pages.admin.admins.deleteWarning", {
+                          count: personaCount,
+                      })
+                    : t("pages.admin.admins.deleteWarningEmpty"),
         });
         if (!ok) return;
         mutate(adminId);
