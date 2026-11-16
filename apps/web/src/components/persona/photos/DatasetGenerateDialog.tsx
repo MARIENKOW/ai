@@ -15,6 +15,8 @@ interface Props {
     open: boolean;
     dataset: PersonaDatasetDto;
     reserve?: PersonaDatasetDto;
+    /** Начальный промпт («Сгенерировать по описанию») */
+    initialPrompt?: string;
     onClose: () => void;
 }
 
@@ -24,6 +26,7 @@ export function DatasetGenerateDialog({
     open,
     dataset,
     reserve,
+    initialPrompt,
     onClose,
 }: Props) {
     const t = useTranslations();
@@ -43,6 +46,7 @@ export function DatasetGenerateDialog({
                         personaId={personaId}
                         dataset={dataset}
                         reserve={reserve}
+                        initialPrompt={initialPrompt}
                         onDone={onClose}
                         onCancel={onClose}
                     />

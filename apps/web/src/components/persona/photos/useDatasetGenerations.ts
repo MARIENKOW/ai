@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { DatasetImageDto, TASK_TIMINGS, TaskDto } from "@myorg/shared/dto";
+import { EngineWait, parseEngineWait } from "@/components/task/engineWait";
 import { GenerateSize } from "@myorg/shared/form";
 import { isActiveTask, usePersonaGenerations } from "@/hooks/tanstack/useTasks";
 import { useDismissedGenerations } from "@/components/persona/photos/generationDismissed";
@@ -61,13 +62,6 @@ export interface DatasetGeneration {
     prompt: string;
     size: GenerateSize | null;
     modelId: string | null;
-}
-
-export interface EngineWait {
-    attempt: number;
-    attempts: number;
-    /** Время следующей попытки (мс) */
-    nextAt: number;
 }
 
 interface GenerateParams {
@@ -188,14 +182,7 @@ function toGeneration(
         currentFraction:
             currentIndex >= 0 && !ready[currentIndex] ? fraction : 0,
         cancelledItems: skippedCount,
-        engineWait:
-            active && waiting && Number(task.stageParams?.nextAt)
-                ? {
-                      attempt: Number(task.stageParams?.attempt) || 1,
-                      attempts: Number(task.stageParams?.attempts) || 1,
-                      nextAt: Number(task.stageParams?.nextAt),
-                  }
-                : null,
+        engineWait: active ? parseEngineWait(task) : null,
         resuming: active && task.stage === "tasks.stage.resuming",
         retryCount: active ? 0 : missed,
         repeatCount: count,

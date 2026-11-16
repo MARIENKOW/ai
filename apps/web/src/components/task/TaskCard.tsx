@@ -7,6 +7,7 @@ import ReplayIcon from "@mui/icons-material/Replay";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import SubjectIcon from "@mui/icons-material/Subject";
 import { useTranslations } from "next-intl";
 import { formatDuration, intervalToDuration } from "date-fns";
 import { TaskDto, TaskType } from "@myorg/shared/dto";
@@ -34,6 +35,7 @@ import { RETRYABLE_TASK_STATUSES } from "@myorg/shared/dto";
 const TYPE_ICON: Record<TaskType, React.ReactElement> = {
     DEMO: <ScienceOutlinedIcon />,
     GENERATE_DATASET_IMAGES: <AutoAwesomeIcon />,
+    DESCRIBE_DATASET_IMAGES: <SubjectIcon />,
 };
 
 /** Сколько заняла задача: «1 мин 20 с» */

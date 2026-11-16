@@ -2,6 +2,7 @@ import z from "zod";
 import { DatasetCaption, PersonaName, PersonaNote } from "../../fields";
 import {
     DATASET_MAX_IMAGES,
+    DESCRIBE_MODES,
     GENERATE_DEFAULT_SIZE,
     GENERATE_MAX_COUNT,
     GENERATE_PROMPT_MAX_LENGTH,
@@ -36,6 +37,11 @@ export type UpdatePersonaDatasetDtoOutput = z.infer<
 
 export const UpdateDatasetImageSchema = z.object({
     caption: DatasetCaption,
+    /**
+     * «Сохранить как подпись» из «Описать фото»: id задачи описания. Если текст совпадает
+     * с её результатом — подпись помечается «автоматической», иначе (поправили) — ручная
+     */
+    describeTaskId: z.uuid().optional(),
 });
 
 export type UpdateDatasetImageDtoInput = z.input<
@@ -121,6 +127,37 @@ export const MoveDatasetImagesSchema = z.object({
 
 export type MoveDatasetImagesDtoOutput = z.infer<
     typeof MoveDatasetImagesSchema
+>;
+
+/**
+ * «Описать фото» (одно — в просмотре, или пачкой — «Подписать фото»):
+ * save — записать результат в подпись фото; overwrite — и тем, у кого подпись уже есть
+ */
+export const DescribeDatasetImagesSchema = z.object({
+    imageIds: DatasetImageIds,
+    mode: z.enum(DESCRIBE_MODES).default("caption"),
+    save: z.boolean().default(false),
+    overwrite: z.boolean().default(false),
+    /** Пусто — модель «по умолчанию» для подписей */
+    modelId: z.string().trim().min(1).optional(),
+});
+
+export type DescribeDatasetImagesDtoInput = z.input<
+    typeof DescribeDatasetImagesSchema
+>;
+export type DescribeDatasetImagesDtoOutput = z.infer<
+    typeof DescribeDatasetImagesSchema
+>;
+
+/** Параметры задачи «Описать фото»: набор и модель выбраны, фото отобраны (без подписи — если не overwrite) */
+export const DescribeDatasetImagesTaskParamsSchema =
+    DescribeDatasetImagesSchema.extend({
+        datasetId: z.uuid(),
+        modelId: z.string().min(1),
+    });
+
+export type DescribeDatasetImagesTaskParams = z.infer<
+    typeof DescribeDatasetImagesTaskParamsSchema
 >;
 
 /** Поле формы загрузки (для ошибок валидации файлов) */

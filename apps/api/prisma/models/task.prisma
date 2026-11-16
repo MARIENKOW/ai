@@ -50,6 +50,7 @@ model Task {
 enum TaskType {
     DEMO // тестовая задача: проверка системы задач без GPU (только SUPERADMIN)
     GENERATE_DATASET_IMAGES // «Сгенерировать» фото в набор персоны (ComfyUI)
+    DESCRIBE_DATASET_IMAGES // «Описать фото» / подписи к фото набора (Florence-2 в ComfyUI)
 }
 
 enum TaskStatus {

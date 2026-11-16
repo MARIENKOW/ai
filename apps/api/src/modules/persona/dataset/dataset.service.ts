@@ -17,6 +17,8 @@ import { addDatasetImages } from "@/modules/persona/dataset/dataset.storage";
 import { AiModelsService } from "@/modules/ai-models/ai-models.service";
 import { getModel } from "@/modules/ai-models/registry";
 import { TaskService } from "@/modules/task/task.service";
+import { I18nService } from "nestjs-i18n";
+import { MessageStructure } from "@myorg/shared/i18n";
 import {
     datasetImageInclude,
     datasetInclude,
@@ -26,6 +28,7 @@ import {
     mapDatasetImage,
 } from "@/modules/persona/dataset/dataset.mapper";
 import {
+    DatasetImageCaptionMetaDto,
     DatasetImageDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
@@ -33,6 +36,7 @@ import {
 } from "@myorg/shared/dto";
 import {
     CreatePersonaDatasetDtoOutput,
+    DescribeDatasetImagesDtoOutput,
     DATASET_MAX_IMAGES,
     GenerateDatasetImagesDtoOutput,
     MoveDatasetImagesDtoOutput,
@@ -47,6 +51,7 @@ export class DatasetService {
         private image: ImageService,
         private aiModels: AiModelsService,
         private tasks: TaskService,
+        private i18n: I18nService<MessageStructure>,
     ) {}
 
     // ── Наборы ────────────────────────────────────────────────────────────────
@@ -164,7 +169,7 @@ export class DatasetService {
             });
         }
 
-        const modelId = await this.pickGenerationModel(body.modelId);
+        const modelId = await this.pickModel("TEXT_TO_IMAGE", body.modelId);
         if (!modelId) {
             throw new ValidationException<Record<string, unknown>>({
                 fields: { modelId: ["form.generate.noModel"] },
@@ -180,20 +185,91 @@ export class DatasetService {
         );
     }
 
-    /** Выбранная модель, иначе «по умолчанию», иначе первая подходящая; только подключённые к ComfyUI */
-    private async pickGenerationModel(
+    /**
+     * «Описать фото»: одно (просмотр) или пачкой («Подписать фото»). Проверяет фото и модель,
+     * при save без overwrite берёт только фото без подписи. Текст пишет обработчик задачи
+     * (describe-dataset-images.handler.ts) по мере готовности.
+     */
+    async describe(
+        actor: AdminActor,
+        personaId: string,
+        id: string,
+        body: DescribeDatasetImagesDtoOutput,
+    ): Promise<TaskDto> {
+        await this.find(actor, personaId, id);
+        const images = await this.prisma.datasetImage.findMany({
+            where: { datasetId: id, id: { in: body.imageIds } },
+            select: { id: true, caption: true },
+            orderBy: { position: "asc" },
+        });
+        if (images.length !== body.imageIds.length) {
+            throw new NotFoundException();
+        }
+        const targets =
+            body.save && !body.overwrite
+                ? images.filter((i) => !i.caption?.trim())
+                : images;
+        if (targets.length === 0) {
+            throw new ValidationException<Record<string, unknown>>({
+                root: [
+                    {
+                        message: this.i18n.t("tasks.error.nothingToDescribe"),
+                        type: "error",
+                    },
+                ],
+            });
+        }
+
+        const modelId = await this.pickModel("CAPTION", body.modelId);
+        if (!modelId) {
+            throw new ValidationException<Record<string, unknown>>({
+                root: [
+                    {
+                        message: this.i18n.t("form.describe.noModel"),
+                        type: "error",
+                    },
+                ],
+            });
+        }
+
+        // ComfyUI закрыт — TaskService.create скажет сразу (assertCanStart обработчика)
+        return this.tasks.create(
+            actor,
+            "DESCRIBE_DATASET_IMAGES",
+            {
+                ...body,
+                imageIds: targets.map((i) => i.id),
+                datasetId: id,
+                modelId,
+            },
+            personaId,
+        );
+    }
+
+    /**
+     * Выбранная модель, иначе «по умолчанию», иначе первая подходящая;
+     * только подключённые к ComfyUI (для описания — с режимами подпись/промпт)
+     */
+    private async pickModel(
+        capability: "TEXT_TO_IMAGE" | "CAPTION",
         requested?: string,
     ): Promise<string | null> {
+        const connected = (modelId: string) => {
+            const workflow = getModel(modelId)?.workflow;
+            return capability === "CAPTION"
+                ? !!workflow?.describeTasks
+                : !!workflow;
+        };
         const usable = async (modelId?: string | null) =>
             !!modelId &&
-            !!getModel(modelId)?.workflow &&
-            (await this.aiModels.isAvailable(modelId, ["TEXT_TO_IMAGE"]));
+            connected(modelId) &&
+            (await this.aiModels.isAvailable(modelId, [capability]));
 
         if (requested) return (await usable(requested)) ? requested : null;
-        const preferred = await this.aiModels.defaultFor("TEXT_TO_IMAGE");
+        const preferred = await this.aiModels.defaultFor(capability);
         if (await usable(preferred)) return preferred;
-        const { models } = await this.aiModels.getAvailable("TEXT_TO_IMAGE");
-        return models.find((m) => getModel(m.id)?.workflow)?.id ?? null;
+        const { models } = await this.aiModels.getAvailable(capability);
+        return models.find((m) => connected(m.id))?.id ?? null;
     }
 
     // ── Фото ──────────────────────────────────────────────────────────────────
@@ -229,16 +305,60 @@ export class DatasetService {
         personaId: string,
         id: string,
         imageId: string,
-        { caption }: UpdateDatasetImageDtoOutput,
+        { caption, describeTaskId }: UpdateDatasetImageDtoOutput,
     ): Promise<DatasetImageDto> {
         await this.find(actor, personaId, id);
         await this.findImage(id, imageId);
+        const captionMeta = describeTaskId
+            ? await this.describedMeta(
+                  personaId,
+                  describeTaskId,
+                  imageId,
+                  caption,
+              )
+            : null;
         const updated = await this.prisma.datasetImage.update({
             where: { id: imageId },
-            data: { caption: caption || null },
+            // Ручная правка — подпись больше не «автоматическая»
+            data: {
+                caption: caption || null,
+                captionMeta: captionMeta ? { ...captionMeta } : Prisma.DbNull,
+            },
             include: datasetImageInclude,
         });
         return mapDatasetImage(updated);
+    }
+
+    /**
+     * «Сохранить как подпись» из «Описать фото»: текст совпадает с результатом задачи описания
+     * этой персоны для этого фото — пометка «автоматическая»; поправили или чужая задача — null
+     */
+    private async describedMeta(
+        personaId: string,
+        taskId: string,
+        imageId: string,
+        caption: string,
+    ): Promise<DatasetImageCaptionMetaDto | null> {
+        const task = await this.prisma.task.findFirst({
+            where: { id: taskId, personaId, type: "DESCRIBE_DATASET_IMAGES" },
+            select: { params: true, result: true },
+        });
+        const params = task?.params as { modelId?: unknown; mode?: unknown };
+        const items = (task?.result as { items?: unknown } | null)?.items;
+        if (!task || typeof params.modelId !== "string" || !items) return null;
+        const same = Object.values(items as Record<string, unknown>).some(
+            (item) => {
+                const i = item as { imageId?: unknown; text?: unknown };
+                return i.imageId === imageId && i.text === caption.trim();
+            },
+        );
+        if (!same) return null;
+        return {
+            modelId: params.modelId,
+            mode: params.mode === "prompt" ? "prompt" : "caption",
+            taskId,
+            at: new Date().toISOString(),
+        };
     }
 
     /** Новый порядок: нужно прислать все фото набора, без лишних и пропусков */

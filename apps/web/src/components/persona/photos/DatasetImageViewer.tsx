@@ -9,14 +9,19 @@ import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import SubjectIcon from "@mui/icons-material/Subject";
 import { useTranslations } from "next-intl";
-import { DatasetImageDto } from "@myorg/shared/dto";
+import { DatasetImageCaptionMetaDto, DatasetImageDto } from "@myorg/shared/dto";
+import { smartDate } from "@myorg/shared/utils";
 import { DATASET_CAPTION_MAX_LENGTH } from "@myorg/shared/form";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledIconButton } from "@/components/ui/StyledIconButton";
 import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import { StyledDivider } from "@/components/ui/StyledDivider";
+import { ClientDate } from "@/components/common/ClientDate";
+import { DescribePanel } from "@/components/persona/photos/DescribePanel";
+import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
     useDeleteDatasetImages,
@@ -29,6 +34,8 @@ interface Props {
     images: DatasetImageDto[];
     /** Кнопка «Переместить в…» для текущего фото */
     renderMove?: (image: DatasetImageDto) => React.ReactNode;
+    /** «Сгенерировать по описанию» из «Описать фото» */
+    onGenerateFrom?: (prompt: string) => void;
     index: number | null;
     onIndexChange: (index: number | null) => void;
 }
@@ -48,6 +55,7 @@ export function DatasetImageViewer({
     datasetId,
     images,
     renderMove,
+    onGenerateFrom,
     index,
     onIndexChange,
 }: Props) {
@@ -215,6 +223,17 @@ export function DatasetImageViewer({
                             }
                         />
 
+                        {image.captionMeta && (
+                            <AutoCaptionNote meta={image.captionMeta} />
+                        )}
+
+                        <DescribePanel
+                            personaId={personaId}
+                            datasetId={datasetId}
+                            image={image}
+                            onGenerateFrom={onGenerateFrom}
+                        />
+
                         {image.generation && (
                             <Box
                                 sx={(theme) => ({
@@ -353,6 +372,43 @@ export function DatasetImageViewer({
                 </Box>
             </Dialog>
         </>
+    );
+}
+
+/** Пометка «Автоподпись · модель»: подпись сделана «Описать фото»; ручная правка её снимает */
+function AutoCaptionNote({ meta }: { meta: DatasetImageCaptionMetaDto }) {
+    const t = useTranslations();
+    const { data } = useAvailableAiModels(["CAPTION"]);
+    const model =
+        data?.models.find((m) => m.id === meta.modelId)?.name ?? meta.modelId;
+
+    return (
+        <StyledTooltip
+            title={t("pages.admin.personas.photos.describe.autoHint", {
+                mode: t(
+                    `pages.admin.personas.photos.describe.modes.${meta.mode}`,
+                ),
+            })}
+        >
+            <Box
+                display="flex"
+                alignItems="center"
+                gap={0.5}
+                color="secondary.main"
+                mt={-0.5}
+            >
+                <SubjectIcon sx={{ fontSize: 14 }} />
+                <StyledTypography variant="caption" fontWeight={600}>
+                    {t("pages.admin.personas.photos.describe.auto", { model })}
+                </StyledTypography>
+                <ClientDate
+                    date={meta.at}
+                    variant="caption"
+                    color="text.disabled"
+                    format={(d, l) => `· ${smartDate({ date: d, locale: l })}`}
+                />
+            </Box>
+        </StyledTooltip>
     );
 }
 

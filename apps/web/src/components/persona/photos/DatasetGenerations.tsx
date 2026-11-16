@@ -18,7 +18,7 @@ import {
     GenerateDatasetImagesDtoOutput,
     GenerateDatasetImagesTaskParamsSchema,
 } from "@myorg/shared/form";
-import { AvailableLanguage, MessageKeyType } from "@myorg/shared/i18n";
+import { AvailableLanguage } from "@myorg/shared/i18n";
 import { formatDuration, smartDate } from "@myorg/shared/utils";
 import { UploadTrigger } from "@/components/features/Uploader/UploadTrigger";
 import { StyledDrawer } from "@/components/ui/StyledDrawer";
@@ -30,11 +30,11 @@ import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import { ClientDate } from "@/components/common/ClientDate";
 import { ErrorDataButton } from "@/components/common/ErrorDataDialog";
 import { taskError } from "@/components/task/taskText";
+import { EngineWait, engineWaitText } from "@/components/task/engineWait";
 import { GenerationItemRow } from "@/components/persona/photos/GenerationItemRow";
 import { dismissGenerations } from "@/components/persona/photos/generationDismissed";
 import {
     DatasetGeneration,
-    EngineWait,
     estimateLeftSec,
     lostProcess,
 } from "@/components/persona/photos/useDatasetGenerations";
@@ -728,23 +728,6 @@ function GenerationCard({
             </Stack>
         </Box>
     );
-}
-
-/** «попытка N из M через K с» — до следующей попытки переподключения к ComfyUI */
-function engineWaitText(
-    t: (key: MessageKeyType, values?: Record<string, number>) => string,
-    wait: EngineWait,
-    now: number,
-): string {
-    const seconds =
-        now > 0 ? Math.max(0, Math.ceil((wait.nextAt - now) / 1000)) : 0;
-    const values = { attempt: wait.attempt, attempts: wait.attempts };
-    return seconds > 0
-        ? t("pages.admin.personas.photos.generate.trigger.waitingHint", {
-              ...values,
-              seconds,
-          })
-        : t("pages.admin.personas.photos.generate.trigger.waitingNow", values);
 }
 
 /** Настройки прошлого запуска для «Повторить» (битые — null, кнопки нет) */

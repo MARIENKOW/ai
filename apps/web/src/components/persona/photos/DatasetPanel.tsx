@@ -84,6 +84,13 @@ export function DatasetPanel({
     const [viewer, setViewer] = useState<number | null>(null);
     const [editOpen, setEditOpen] = useState(false);
     const [generateOpen, setGenerateOpen] = useState(false);
+    // «Сгенерировать по описанию» из просмотра фото — окно с готовым промптом
+    const [generatePrompt, setGeneratePrompt] = useState<string>();
+
+    const openGenerate = (prompt?: string) => {
+        setGeneratePrompt(prompt);
+        setGenerateOpen(true);
+    };
     const reserveSet = datasets.find((d) => d.kind === "RESERVE");
 
     const handleEdit = () => {
@@ -214,6 +221,7 @@ export function DatasetPanel({
                 open={generateOpen}
                 dataset={data ?? summary}
                 reserve={reserveSet}
+                initialPrompt={generatePrompt}
                 onClose={() => setGenerateOpen(false)}
             />
 
@@ -271,7 +279,7 @@ export function DatasetPanel({
                         variant="contained"
                         size="small"
                         startIcon={<AutoAwesomeIcon />}
-                        onClick={() => setGenerateOpen(true)}
+                        onClick={() => openGenerate()}
                         sx={{ flexShrink: 0 }}
                     >
                         {t("pages.admin.personas.photos.generate.button")}
@@ -460,6 +468,10 @@ export function DatasetPanel({
                         images={images}
                         index={viewer}
                         onIndexChange={setViewer}
+                        onGenerateFrom={(prompt) => {
+                            setViewer(null);
+                            openGenerate(prompt);
+                        }}
                         renderMove={(image) => (
                             <>
                                 <StyledButton

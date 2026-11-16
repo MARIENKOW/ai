@@ -53,6 +53,17 @@ export function usePersonaGenerations(personaId: string) {
     });
 }
 
+/** «Описать фото» по персоне (активные и недавние) — текст описания в просмотре фото */
+export function usePersonaDescriptions(personaId: string) {
+    return useTasks({
+        page: 1,
+        status: "all",
+        personaId,
+        type: "DESCRIBE_DATASET_IMAGES",
+        limit: PERSONA_GENERATIONS_LIMIT,
+    });
+}
+
 type TaskList = PagedResult<TaskDto> | undefined;
 
 /**

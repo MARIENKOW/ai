@@ -7,6 +7,7 @@ import { AiModelsModule } from "@/modules/ai-models/ai-models.module";
 import { QUEUE } from "@/infrastructure/queue/queue.config";
 import { DemoTaskHandler } from "@/modules/task/handlers/demo.handler";
 import { GenerateDatasetImagesHandler } from "@/modules/task/handlers/generate-dataset-images.handler";
+import { DescribeDatasetImagesHandler } from "@/modules/task/handlers/describe-dataset-images.handler";
 import {
     TASK_HANDLERS,
     TaskHandlerRegistry,
@@ -19,7 +20,11 @@ import { TaskWatchdog } from "@/modules/task/task.watchdog";
 import { TaskHandler } from "@/modules/task/task.types";
 
 /** Обработчики задач. Новый тип = файл в handlers/ + строка здесь (и в TaskType в схеме) */
-const HANDLERS = [DemoTaskHandler, GenerateDatasetImagesHandler];
+const HANDLERS = [
+    DemoTaskHandler,
+    GenerateDatasetImagesHandler,
+    DescribeDatasetImagesHandler,
+];
 
 @Module({
     imports: [

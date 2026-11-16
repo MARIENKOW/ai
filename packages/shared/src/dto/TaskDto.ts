@@ -1,4 +1,8 @@
-export const TASK_TYPES = ["DEMO", "GENERATE_DATASET_IMAGES"] as const;
+export const TASK_TYPES = [
+    "DEMO",
+    "GENERATE_DATASET_IMAGES",
+    "DESCRIBE_DATASET_IMAGES",
+] as const;
 export type TaskType = (typeof TASK_TYPES)[number];
 
 export const TASK_STATUSES = [

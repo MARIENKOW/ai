@@ -31,6 +31,16 @@ interface TaskEventsState {
 
 const TaskEventsContext = createContext<TaskEventsState>({ connected: false });
 
+/** «Описать фото» для одного фото (в просмотре) — без всплывающих уведомлений */
+const describesOnePhoto = (task: TaskDto) => {
+    const ids = (task.params as { imageIds?: unknown }).imageIds;
+    return (
+        task.type === "DESCRIBE_DATASET_IMAGES" &&
+        Array.isArray(ids) &&
+        ids.length === 1
+    );
+};
+
 export const useTaskEvents = () => useContext(TaskEventsContext);
 
 /**
@@ -158,8 +168,13 @@ export function TaskEventsProvider({
             if (!known || prev !== task.status) syncListsSoon();
             if (prev !== task.status) syncCount();
 
-            // Генерация в набор: готовое фото — сразу в сетку, не дожидаясь конца задачи
-            if (task.type === "GENERATE_DATASET_IMAGES" && task.persona) {
+            // Генерация в набор / подписи («Описать» с сохранением): готовое — сразу в сетку,
+            // не дожидаясь конца задачи
+            if (
+                (task.type === "GENERATE_DATASET_IMAGES" ||
+                    task.type === "DESCRIBE_DATASET_IMAGES") &&
+                task.persona
+            ) {
                 const ready = Array.isArray(task.result?.imageIds)
                     ? task.result.imageIds.length
                     : 0;
@@ -178,7 +193,9 @@ export function TaskEventsProvider({
                 prev !== task.status &&
                 isActiveTask({ status: prev })
             ) {
-                if (task.status !== "CANCELLED") notify(task);
+                // «Описать» одно фото — результат и ошибка видны прямо в просмотре фото
+                if (task.status !== "CANCELLED" && !describesOnePhoto(task))
+                    notify(task);
                 // Задача по персоне закончилась — её фото/модели могли измениться
                 if (task.persona) {
                     queryClient.invalidateQueries({

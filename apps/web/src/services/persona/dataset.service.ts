@@ -7,6 +7,7 @@ import {
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
     CreatePersonaDatasetDtoOutput,
+    DescribeDatasetImagesDtoInput,
     GenerateDatasetImagesDtoOutput,
     UpdateDatasetImageDtoOutput,
     UpdatePersonaDatasetDtoOutput,
@@ -44,6 +45,12 @@ export default class DatasetService {
         personaId: string,
         id: string,
         body: GenerateDatasetImagesDtoOutput,
+    ) => FetchCustomReturn<TaskDto>;
+    /** «Описать фото» (Florence-2) — возвращает задачу; текст — в её result.items */
+    describe: (
+        personaId: string,
+        id: string,
+        body: DescribeDatasetImagesDtoInput,
     ) => FetchCustomReturn<TaskDto>;
     updateImage: (
         personaId: string,
@@ -96,6 +103,13 @@ export default class DatasetService {
 
         this.generate = (personaId, id, body) =>
             api<TaskDto>(`${base(personaId)}/${id}/${datasets.generate.path}`, {
+                method: "POST",
+                body: JSON.stringify(body),
+                headers: JSON_HEADERS,
+            });
+
+        this.describe = (personaId, id, body) =>
+            api<TaskDto>(`${base(personaId)}/${id}/${datasets.describe.path}`, {
                 method: "POST",
                 body: JSON.stringify(body),
                 headers: JSON_HEADERS,

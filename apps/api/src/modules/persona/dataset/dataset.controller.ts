@@ -37,6 +37,8 @@ import {
     DeleteDatasetImagesSchema,
     GenerateDatasetImagesDtoOutput,
     GenerateDatasetImagesSchema,
+    DescribeDatasetImagesDtoOutput,
+    DescribeDatasetImagesSchema,
     MoveDatasetImagesDtoOutput,
     MoveDatasetImagesSchema,
     ReorderDatasetImagesDtoOutput,
@@ -114,6 +116,21 @@ export class DatasetController {
         body: GenerateDatasetImagesDtoOutput,
     ): Promise<TaskDto> {
         return this.service.generate(actor, personaId, id, body);
+    }
+
+    /**
+     * «Описать фото»: подпись для обучения или промпт для генерации (Florence-2) — задача;
+     * save — записать в подпись фото
+     */
+    @Post(`:id/${datasets.describe.path}`)
+    describe(
+        @CurrentActor() actor: AdminActor,
+        @Param("personaId", ParseUUIDPipe) personaId: string,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(DescribeDatasetImagesSchema))
+        body: DescribeDatasetImagesDtoOutput,
+    ): Promise<TaskDto> {
+        return this.service.describe(actor, personaId, id, body);
     }
 
     // ── Фото ──────────────────────────────────────────────────────────────────

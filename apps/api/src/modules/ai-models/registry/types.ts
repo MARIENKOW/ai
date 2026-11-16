@@ -1,3 +1,4 @@
+import { DescribeMode } from "@myorg/shared/form";
 import {
     AI_AUXILIARY_CAPABILITIES,
     AiCapability,
@@ -29,6 +30,10 @@ export const WORKFLOW_PARAMS = [
     "seed",
     "steps",
     "batchSize",
+    /** Имя картинки, загруженной в ComfyUI (/upload/image) — для описания фото */
+    "image",
+    /** Режим ноды (у Florence2Run — task: detailed_caption, prompt_gen_…) */
+    "task",
 ] as const;
 export type WorkflowParam = (typeof WORKFLOW_PARAMS)[number];
 
@@ -52,6 +57,11 @@ export interface ModelWorkflow {
      */
     supportsNegative: boolean;
     inputs: Partial<Record<WorkflowParam, WorkflowInputRef>>;
+    /**
+     * Модели описания фото: значение параметра task для каждого режима
+     * («подпись» для обучения / «промпт» для генерации)
+     */
+    describeTasks?: Record<DescribeMode, string>;
 }
 
 /**

@@ -43,6 +43,12 @@ export const GENERATE_SIZE_KEYS = Object.keys(GENERATE_SIZES) as [
 ];
 /** Для персоны чаще удобнее портрет */
 export const GENERATE_DEFAULT_SIZE: GenerateSize = "portrait";
+/**
+ * «Описать фото» (Florence-2 PromptGen): caption — подпись для обучения LoRA,
+ * prompt — промпт для «Сгенерировать по описанию»
+ */
+export const DESCRIBE_MODES = ["caption", "prompt"] as const;
+export type DescribeMode = (typeof DESCRIBE_MODES)[number];
 export const ALLOWED_IMAGE_MIME_TYPES = [
     // Основные
     "image/jpeg",

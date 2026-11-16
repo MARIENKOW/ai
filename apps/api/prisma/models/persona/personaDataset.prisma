@@ -35,6 +35,9 @@ model DatasetImage {
     train   Image?  @relation("DatasetImageTrain", fields: [trainId], references: [id], onDelete: SetNull)
 
     caption    String?            @db.Text
+    // Подпись сделана автоматически («Описать фото»): модель, режим, id задачи, дата.
+    // Ручная правка подписи сбрасывает в null
+    captionMeta Json?
     source     DatasetImageSource @default(UPLOAD)
     // С чем сгенерировано (source = GENERATED): промпт, модель, seed, размер, шаги, id задачи —
     // для подписи «Сгенерировано · промпт» в просмотре и для «повторить»

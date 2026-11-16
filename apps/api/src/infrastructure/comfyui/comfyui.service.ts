@@ -152,7 +152,11 @@ export class ComfyUiService {
         }
 
         const entry = await this.waitHistory(promptId, signal);
-        return { promptId, images: this.collectImages(entry) };
+        return {
+            promptId,
+            images: this.collectImages(entry),
+            texts: this.collectTexts(entry),
+        };
     }
 
     /**
@@ -199,7 +203,11 @@ export class ComfyUiService {
         options.signal?.throwIfAborted();
         await this.waitDone(promptId, null, options);
         const entry = await this.waitHistory(promptId, options.signal);
-        return { promptId, images: this.collectImages(entry) };
+        return {
+            promptId,
+            images: this.collectImages(entry),
+            texts: this.collectTexts(entry),
+        };
     }
 
     /** Убрать из очереди (если ждёт) и прервать (если выполняется) */
@@ -550,6 +558,15 @@ export class ComfyUiService {
             }
         }
         return images;
+    }
+
+    /** Текст нод-выводов по порядку нод (Preview as Text отдаёт ui.text) */
+    private collectTexts(entry: ComfyHistoryEntry): string[] {
+        return Object.values(entry.outputs ?? {}).flatMap((output) =>
+            (output.text ?? []).filter(
+                (t): t is string => typeof t === "string",
+            ),
+        );
     }
 
     // ── HTTP / WebSocket ──────────────────────────────────────────────────────

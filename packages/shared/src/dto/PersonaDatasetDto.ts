@@ -18,6 +18,15 @@ export interface DatasetImageGenerationDto {
     taskId: string;
 }
 
+/** Подпись сделана автоматически («Описать фото» с сохранением); ручная правка это снимает */
+export interface DatasetImageCaptionMetaDto {
+    modelId: string;
+    mode: "caption" | "prompt";
+    taskId: string;
+    /** ISO-дата */
+    at: string;
+}
+
 export interface DatasetImageDto {
     id: string;
     /** Оригинал как загрузили */
@@ -25,6 +34,8 @@ export interface DatasetImageDto {
     /** Копия ≤1024 px для обучения */
     train: ImageDto | null;
     caption: string;
+    /** Подпись автоматическая (null — ручная или пустая) */
+    captionMeta: DatasetImageCaptionMetaDto | null;
     source: DatasetImageSource;
     /** С чем сгенерировано (только source = GENERATED) */
     generation: DatasetImageGenerationDto | null;

@@ -54,6 +54,8 @@ export type ComfyConnection =
 export interface ComfyRunResult {
     promptId: string;
     images: ComfyImageRef[];
+    /** Текст из нод-выводов (Preview as Text и т.п.) — например, описание фото */
+    texts: string[];
 }
 
 // ── Ответы API ComfyUI (только используемые поля) ──────────────────────────
@@ -94,7 +96,11 @@ export interface ComfyHistoryEntry {
     };
     outputs?: Record<
         string,
-        { images?: { filename: string; subfolder?: string; type?: string }[] }
+        {
+            images?: { filename: string; subfolder?: string; type?: string }[];
+            /** Preview as Text (PreviewAny): ui.text */
+            text?: string[];
+        }
     >;
 }
 

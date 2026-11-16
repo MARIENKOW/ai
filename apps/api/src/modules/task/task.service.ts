@@ -44,7 +44,10 @@ import {
 } from "@myorg/shared/dto";
 
 /** Задачи-пакеты, где можно убрать отдельный элемент */
-const SKIPPABLE_TYPES = new Set<TaskType>(["GENERATE_DATASET_IMAGES"]);
+const SKIPPABLE_TYPES = new Set<TaskType>([
+    "GENERATE_DATASET_IMAGES",
+    "DESCRIBE_DATASET_IMAGES",
+]);
 
 export interface TaskListQuery {
     page: number;
@@ -280,7 +283,11 @@ export class TaskService implements OnModuleInit {
 
     /** Все элементы пакета либо готовы, либо убраны (с учётом только что убранного) */
     private nothingLeft(task: TaskWithRelations, index: number): boolean {
-        const count = Number((task.params as { count?: unknown }).count);
+        // Размер пакета: count (генерация) или число фото (описание)
+        const params = task.params as { count?: unknown; imageIds?: unknown };
+        const count = Array.isArray(params.imageIds)
+            ? params.imageIds.length
+            : Number(params.count);
         if (!Number.isInteger(count) || count <= 0) return false;
         const done = Object.keys(
             ((task.result as { items?: Record<string, string> } | null)

@@ -290,7 +290,42 @@
   `generation.negativePrompt`, в просмотре фото — отдельной строкой. **TODO при подключении первой модели с
   cfg > 1** (Z-Image base, SDXL Illustrious/Pony, FLUX.2 [dev]…): `supportsNegative: true`, привязать
   `negativePrompt` к ноде негатива, задать разумный негатив по умолчанию в её воркфлоу; проверить поле в окне.
-- **Дальше:** шаг D — автоподписи Florence-2 (с триггер-словом и паспортом).
+- **Шаг D — «Описать фото» (Florence-2 PromptGen).** Идея Marienkow: не только подписи для обучения, но и
+  «фото → промпт» — открыл фото, «Описать», «Сгенерировать по описанию». Разбит на D1 (бэкенд) → D2 («Описать
+  фото» в просмотре: «Скопировать» / «Сгенерировать по описанию» / «Сохранить как подпись») → D3 (массово
+  «Подписать фото», можно отложить до обучения LoRA).
+  - **Модель:** Florence-2-large-PromptGen v2.0 (MiaoshouAI, MIT, 3,3 ГБ) — нода kijai качает сама в
+    `models/LLM/Florence-2-large-PromptGen-v2.0`. Воркфлоу `registry/florence-2/workflow-api.json` (экспорт
+    Marienkow): 1 Load Image → 2 DownloadAndLoadFlorence2Model (fp16) → 3 Florence2Run → 4 Preview as Text
+    (текст в истории: `outputs["4"].text`). В файле: `keep_model_loaded: true` (иначе модель грузится на каждое
+    фото — ~65 с вместо секунд), `do_sample: false` (одно фото → один текст), `max_new_tokens: 256`.
+  - **Режимы** (`ModelWorkflow.describeTasks`, выбор «подпись / промпт» — просьба Marienkow):
+    `caption` → `detailed_caption` (обычные фразы, для обучения), `prompt` → `prompt_gen_mixed_caption`
+    (фразы + теги, ближе к промпту). Новые параметры воркфлоу: `image`, `task`.
+  - **Решения Marienkow:** триггер-слово в подпись НЕ пишем — подставляется при обучении конкретной LoRA (у
+    разных LoRA из одного набора триггер может быть свой); чистку подписи по паспорту и замену «girl» →
+    «woman» не делаем — правит руками (для обучения постоянные черты лучше вычёркивать, персоны 18+ — «woman»).
+  - **D1 (сделано):** задача `DESCRIBE_DATASET_IMAGES` (`describe-dataset-images.handler.ts`) — по одному фото:
+    копия для обучения (нет — оригинал) → `/upload/image` (`describe-<id>.<ext>`, перезаписывается) →
+    Florence → текст в `result.items[i] = {imageId, text}`; `save` — в подпись фото + `DatasetImage.captionMeta`
+    (модель, режим, задача, дата; ручная правка сбрасывает в null). Всё как у генерации: крестик по фото,
+    «Отменить всё», продолжение после перезапуска API (`pending`), «Доделать N» (`retryParams` — не описанные),
+    «не плодить» (`assertCanStart`), попытки переподключения + «Проверить сейчас»; фото удалили посреди —
+    `goneItems`, пропуск. Общее для ComfyUI-задач вынесено в `handlers/comfy.task.ts` (`connectionStage`,
+    `assertComfyOnline`, `waitComfyOnline`, `toComfyTaskError`). `POST …/datasets/:id/describe`
+    (`DescribeDatasetImagesSchema`: imageIds, mode, save, overwrite, modelId); при save без overwrite берутся
+    только фото без подписи (нечего — `tasks.error.nothingToDescribe`). Модель — `pickModel("CAPTION")`
+    (включить Florence-2 PromptGen в «Базовых моделях»). Миграция `describe_dataset_images` (TaskType +
+    `captionMeta`).
+  - **D2 (сделано):** в просмотре фото блок «Описать фото» (`DescribePanel.tsx`): «Подпись / Промпт» +
+    «Описать». Текст — из последней задачи описания этого фото за сутки (`usePersonaDescriptions`, живёт через
+    SSE; закрыл просмотр и вернулся — текст на месте). Пока идёт — этап, «Отменить», при потере ComfyUI —
+    отсчёт попыток и «Проверить сейчас» (общие `components/task/engineWait.ts`). Готово — «Скопировать»,
+    «Сгенерировать по описанию» (закрывает просмотр, открывает окно генерации с этим промптом — `initialPrompt`),
+    «Сохранить как подпись» (есть подпись — подтверждение). Сохранение передаёт `describeTaskId`: сервер сверяет
+    текст с результатом задачи — совпал → пометка «Автоподпись · модель · дата» (`captionMeta`), поправили →
+    обычная подпись. Описание одного фото — без всплывающих уведомлений (видно в просмотре).
+  - **D3 (потом):** «Подписать фото» массово — бэкенд уже умеет (`imageIds` — много, `save`, `overwrite`).
 - **Подключить все модели каталога 7.2** (просьба Marienkow — не забыть): по одной, после Z-Image Turbo и Florence-2;
   каждый раз — таблица весов → «да». На Mac — то, что идёт (столбец «Mac»), остальное (видео, FLUX.2 [dev],
   HunyuanImage, Krea 2 полностью) — на NVIDIA/RunPod, когда дойдём до этапа 7.
@@ -443,7 +478,7 @@ AiModelSetting / AiModelDefault: вкл/выкл и «по умолчанию д
 
 | Умение | Модель | Для чего | ≈Ресурсы | Mac |
 |---|---|---|---|---|
-| `CAPTION` | Florence-2 | быстрые подписи, лёгкая | <2 ГБ | да |
+| `CAPTION` | Florence-2 PromptGen v2.0 (large) | подпись для обучения / промпт по фото | 3,3 ГБ | да |
 | `CAPTION` | Qwen3-VL-8B | подробные подписи | ≈16 ГБ (4-bit ≈5–6 ГБ) | медленно |
 | `CAPTION` | JoyCaption | подписи для датасета, описывает любые фото | ≈16 ГБ | медленно |
 | `UPSCALE` | SeedVR2 (1.4B / 3B / 7B) | апскейл и восстановление фото **и видео**, встроен в ComfyUI | 1.4B: ≈3 ГБ | ? |

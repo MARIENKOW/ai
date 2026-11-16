@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma";
 import { mapImage } from "@/infrastructure/file/img/image.mapper";
 import {
+    DatasetImageCaptionMetaDto,
     DatasetImageDto,
     DatasetImageGenerationDto,
     PersonaDatasetDetailsDto,
@@ -52,6 +53,23 @@ const parseGeneration = (value: unknown): DatasetImageGenerationDto | null => {
     };
 };
 
+/** captionMeta из БД → DTO (старое/битое — null) */
+const parseCaptionMeta = (
+    value: Prisma.JsonValue | null,
+): DatasetImageCaptionMetaDto | null => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return null;
+    }
+    const m = value as Record<string, unknown>;
+    if (typeof m.modelId !== "string" || typeof m.at !== "string") return null;
+    return {
+        modelId: m.modelId,
+        mode: m.mode === "prompt" ? "prompt" : "caption",
+        taskId: typeof m.taskId === "string" ? m.taskId : "",
+        at: m.at,
+    };
+};
+
 export const mapDatasetImage = (
     image: DatasetImageWithFiles,
 ): DatasetImageDto => ({
@@ -59,6 +77,7 @@ export const mapDatasetImage = (
     original: mapImage(image.original),
     train: image.train ? mapImage(image.train) : null,
     caption: image.caption ?? "",
+    captionMeta: parseCaptionMeta(image.captionMeta),
     source: image.source,
     generation: parseGeneration(image.generation),
     similarity: image.similarity ?? null,

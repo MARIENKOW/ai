@@ -72,6 +72,8 @@ interface Props {
     dataset: PersonaDatasetDto;
     /** «Запас» персоны — второй вариант «куда положить» */
     reserve?: PersonaDatasetDto;
+    /** Начальный промпт («Сгенерировать по описанию» из «Описать фото») */
+    initialPrompt?: string;
     onDone: () => void;
     onCancel: () => void;
 }
@@ -81,6 +83,7 @@ export default function DatasetGenerateForm({
     personaId,
     dataset,
     reserve,
+    initialPrompt,
     onDone,
     onCancel,
 }: Props) {
@@ -100,7 +103,7 @@ export default function DatasetGenerateForm({
     const form = useForm<Values>({
         resolver: zodResolver(GenerateDatasetImagesSchema) as never,
         defaultValues: {
-            prompt: "",
+            prompt: initialPrompt ?? "",
             negativePrompt: "",
             count: 4,
             size: GENERATE_DEFAULT_SIZE,

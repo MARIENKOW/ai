@@ -13,6 +13,11 @@ export type WorkflowValues = Partial<Record<WorkflowParam, string | number>>;
 export function assertWorkflowBindings(model: ModelDefinition): void {
     const wf = model.workflow;
     if (!wf) return;
+    if (wf.describeTasks && !wf.inputs.task) {
+        throw new Error(
+            `Реестр моделей: ${model.id} — есть describeTasks, но параметр task не привязан`,
+        );
+    }
     for (const [param, ref] of Object.entries(wf.inputs)) {
         const node = wf.api[ref.node];
         if (!node) {

@@ -100,6 +100,10 @@ export const en: MessageStructure = {
             countRange: `from 1 to ${GENERATE_MAX_COUNT}`,
             noModel: "No model for photo generation",
         },
+        describe: {
+            noModel:
+                "No model for describing photos — enable Florence-2 PromptGen in “Base models”",
+        },
         dataset: {
             reserveLocked: "The reserve cannot be renamed or deleted",
             sameDataset: "The photos are already in this set",
@@ -335,6 +339,38 @@ export const en: MessageStructure = {
                         generated: "Generated · {count}",
                         dragHint:
                             "With a filter the order does not change — photos can only be dragged to another set",
+                    },
+                    describe: {
+                        title: "Describe photo",
+                        modes: {
+                            caption: "Caption",
+                            prompt: "Prompt",
+                        },
+                        modeHint: {
+                            caption:
+                                "Detailed description in plain sentences — for the photo caption and persona training",
+                            prompt:
+                                "Prompt-style description (phrases + tags) — to generate a similar photo",
+                        },
+                        run: "Describe",
+                        again: "Describe again",
+                        running: "Describing the photo…",
+                        firstRunHint:
+                            "The first run after starting ComfyUI loads the model into memory — slower, then fast",
+                        cancel: "Cancel",
+                        result: "Description · {mode}",
+                        copy: "Copy",
+                        copied: "Description copied",
+                        copyFailed: "Could not copy",
+                        generate: "Generate from description",
+                        saveCaption: "Save as caption",
+                        sameAsCaption: "This is already the photo caption",
+                        overwriteTitle: "Replace the photo caption?",
+                        overwriteHint:
+                            "The photo already has a caption — it will be replaced with the description.",
+                        auto: "Auto caption · {model}",
+                        autoHint:
+                            "Made automatically ({mode}). Edit and save it to make it a regular caption.",
                     },
                     generate: {
                         trigger: {
@@ -1187,6 +1223,7 @@ export const en: MessageStructure = {
     tasks: {
         type: {
             GENERATE_DATASET_IMAGES: "Photo generation",
+            DESCRIBE_DATASET_IMAGES: "Photo description",
             DEMO: "Test task",
         },
         status: {
@@ -1201,6 +1238,7 @@ export const en: MessageStructure = {
             checking: "Checking the model and engine",
             generating: "Photo {current} of {total}",
             generatingStep: "Photo {current} of {total} · step {step}/{steps}",
+            describing: "Photo {current} of {total} · describing",
             engineWaiting:
                 "ComfyUI is not responding · reconnect attempt {attempt} of {attempts}",
             resuming: "Resuming after a server restart",
@@ -1216,6 +1254,8 @@ export const en: MessageStructure = {
             datasetGone: "The set was deleted — generation stopped",
             datasetFull: "The set is full — generation stopped, finished photos were kept",
             noImages: "ComfyUI finished but returned no image",
+            noText: "ComfyUI finished but returned no description text",
+            nothingToDescribe: "Nothing to describe: all selected photos already have a caption",
             notSkippable: "This task cannot be changed item by item",
             nothingToRetry: "Nothing to retry: all photos are done or cancelled",
             interrupted: "The task was interrupted: the server restarted or crashed. You can retry it.",

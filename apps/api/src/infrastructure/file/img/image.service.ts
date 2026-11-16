@@ -212,6 +212,18 @@ export class ImageService {
         return mapImage(image);
     }
 
+    /** Содержимое файла картинки (например, отдать в ComfyUI для описания) */
+    async readFile(
+        id: string,
+    ): Promise<{ buffer: Buffer; filename: string; mimeType: string }> {
+        const image = await this.prisma.image.findUnique({ where: { id } });
+        if (!image) throw new NotFoundException("image.notFound");
+        const buffer = await fs.readFile(
+            path.join(resolveFolder(image.entityType), image.filename),
+        );
+        return { buffer, filename: image.filename, mimeType: image.mimeType };
+    }
+
     // ── Private ───────────────────────────────────────────────────────────────
 
     /**

@@ -7,7 +7,10 @@ import {
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
 } from "@myorg/shared/dto";
-import { GenerateDatasetImagesDtoOutput } from "@myorg/shared/form";
+import {
+    DescribeDatasetImagesDtoInput,
+    GenerateDatasetImagesDtoOutput,
+} from "@myorg/shared/form";
 import { HTTP_STATUSES } from "@myorg/shared/http";
 import { datasetKeys, personaKeys } from "@/lib/tanstack/keys";
 import DatasetService from "@/services/persona/dataset.service";
@@ -149,12 +152,18 @@ export function useUpdateCaption(personaId: string, datasetId: string) {
         mutationFn: ({
             imageId,
             caption,
+            describeTaskId,
         }: {
             imageId: string;
             caption: string;
+            /** «Сохранить как подпись» из «Описать фото» — пометка «автоматическая» */
+            describeTaskId?: string;
         }) =>
             service
-                .updateImage(personaId, datasetId, imageId, { caption })
+                .updateImage(personaId, datasetId, imageId, {
+                    caption,
+                    describeTaskId,
+                })
                 .then((r) => r.data),
         onMutate: () => cancel(datasetId),
         onSuccess: (updated) => {
@@ -318,6 +327,20 @@ export function useRepeatGeneration() {
             else handleDatasetError(error, t);
         },
         onSettled: () => syncAll(),
+    });
+}
+
+/** «Описать фото»: задача; текст появится в её result (SSE обновит кэш задач) */
+export function useDescribeImages(personaId: string, datasetId: string) {
+    const t = useTranslations();
+    const { upsert, syncLists } = useTaskCache();
+
+    return useMutation({
+        mutationFn: (body: DescribeDatasetImagesDtoInput) =>
+            service.describe(personaId, datasetId, body).then((r) => r.data),
+        onSuccess: (task) => upsert(task),
+        onError: (error) => errorHandler({ error, t }),
+        onSettled: () => syncLists(),
     });
 }
 
