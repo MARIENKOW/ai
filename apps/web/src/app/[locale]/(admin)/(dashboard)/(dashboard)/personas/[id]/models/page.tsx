@@ -1,6 +1,5 @@
-import { PersonaSoon } from "@/components/persona/PersonaSoon";
+import { PersonaModels } from "@/components/persona/models/PersonaModels";
 
-/** Вкладка «Модели» — наполнится в 5e */
 export default function Page() {
-    return <PersonaSoon />;
+    return <PersonaModels />;
 }

@@ -335,6 +335,55 @@ export const en: MessageStructure = {
                         conflict: "The set was changed in another window — data refreshed",
                     },
                 },
+                modelsTab: {
+                    title: "Models",
+                    create: "New model",
+                    edit: "Edit model",
+                    empty: {
+                        title: "No models yet",
+                        hint: "A model is your persona's LoRA for a specific base model. It is trained on a photo set.",
+                        create: "Create the first one",
+                    },
+                    purpose: {
+                        label: "Purpose",
+                        PHOTO: "Photo",
+                        VIDEO: "Video",
+                        OTHER: "Other",
+                    },
+                    form: {
+                        name: "Name",
+                        note: "Note",
+                        baseModel: "Base model",
+                        baseModelLocked: "A LoRA is trained for a specific model — it cannot be changed",
+                        dataset: "Photo set",
+                        noDataset: "No set",
+                        noBaseModels:
+                            "No base models for training. Ask a SUPERADMIN to enable one in “Base models”.",
+                        openRegistry: "Open “Base models”",
+                        save: "Save",
+                    },
+                    card: {
+                        unavailable: "unavailable",
+                        unavailableHint:
+                            "The base model was disabled or does not run on this hardware",
+                        noDataset: "No set selected",
+                        photos: "{name} · {count} photos",
+                        ready: "Ready for training",
+                        notReady: {
+                            dataset: "Select a photo set",
+                            photos: "Fewer than {min} photos in the set",
+                            base: "Base model unavailable",
+                        },
+                        train: "Train",
+                        trainSoon: "Training arrives in the next stage",
+                    },
+                    deleteWarning: "The model will be deleted. The photo set stays.",
+                    feedback: {
+                        created: "Model “{name}” created",
+                        updated: "Model saved",
+                        deleted: "Model deleted",
+                    },
+                },
                 page: {
                     tabs: {
                         overview: "Overview",

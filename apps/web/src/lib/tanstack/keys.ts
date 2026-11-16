@@ -78,3 +78,7 @@ export const datasetKeys = {
     detail: (personaId: string, id: string) =>
         [...datasetKeys.all(personaId), "detail", id] as const,
 };
+
+export const personaModelKeys = {
+    all: (personaId: string) => ["persona-models", personaId] as const,
+};
