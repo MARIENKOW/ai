@@ -70,3 +70,11 @@ export const personaKeys = {
     list: (params: PersonaParams) => [...personaKeys.lists(), params] as const,
     detail: (id: string) => [...personaKeys.all, "detail", id] as const,
 };
+
+export const datasetKeys = {
+    all: (personaId: string) => ["datasets", personaId] as const,
+    list: (personaId: string) =>
+        [...datasetKeys.all(personaId), "list"] as const,
+    detail: (personaId: string, id: string) =>
+        [...datasetKeys.all(personaId), "detail", id] as const,
+};

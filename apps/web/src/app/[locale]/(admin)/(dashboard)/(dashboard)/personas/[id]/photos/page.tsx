@@ -1,6 +1,5 @@
-import { PersonaSoon } from "@/components/persona/PersonaSoon";
+import { PersonaPhotos } from "@/components/persona/photos/PersonaPhotos";
 
-/** Вкладка «Фото» — наполнится в 5d */
 export default function Page() {
-    return <PersonaSoon />;
+    return <PersonaPhotos />;
 }
