@@ -76,3 +76,19 @@ export const defaultVideoParams: VideoParams = { page: 1 };
 // --- Image ---
 export type ImageParams = Pagination;
 export const defaultImageParams: ImageParams = { page: 1 };
+
+// --- Personas ---
+export type PersonaParams = Pagination & {
+    order: "desc" | "asc";
+    sortBy: "createdAt" | "updatedAt" | "name";
+    query: string;
+    /** Только SUPERADMIN: персоны конкретного админа */
+    ownerId: string;
+};
+export const defaultPersonaParams: PersonaParams = {
+    page: 1,
+    order: "desc",
+    sortBy: "createdAt",
+    query: "",
+    ownerId: "",
+};

@@ -4,6 +4,7 @@ import HomeIcon from "@mui/icons-material/Home";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import PeopleIcon from "@mui/icons-material/People";
 import HubOutlinedIcon from "@mui/icons-material/HubOutlined";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import { AdminDto } from "@myorg/shared/dto";
 
 export const NAV_GROUPS: (role: AdminDto["role"]) => NavGroup[] = (role) => [
@@ -16,6 +17,14 @@ export const NAV_GROUPS: (role: AdminDto["role"]) => NavGroup[] = (role) => [
                     strict: [FULL_PATH_ROUTE.admin.path],
                 },
                 icon: <HomeIcon />,
+            },
+            {
+                label: "pages.admin.personas.name",
+                href: FULL_PATH_ROUTE.admin.personas.path,
+                activeLink: {
+                    safe: [FULL_PATH_ROUTE.admin.personas.path],
+                },
+                icon: <GroupsOutlinedIcon />,
             },
         ],
     },

@@ -246,6 +246,40 @@ export const ru = {
                     name: "Сессии",
                 },
             },
+            personas: {
+                name: "Персоны",
+                empty: "Персон пока нет",
+                emptyHint: "Персона — это персонаж: внешность, наборы фото и модели.",
+                createFirst: "Создать первую",
+                datasets: "Наборы: {count}",
+                models: "Модели: {count}",
+                copy: "копия",
+                owner: "Админ: {email}",
+                noNote: "Без заметки",
+                filter: {
+                    sortBy: "Сортировка",
+                    createdAt: "По дате создания",
+                    updatedAt: "По дате изменения",
+                    name: "По имени",
+                },
+                form: {
+                    title: "Новая персона",
+                    name: "Имя",
+                    note: "Заметка",
+                },
+                actions: {
+                    create: "Создать",
+                    delete: "Удалить",
+                    more: "Ещё",
+                    open: "Открыть",
+                },
+                deleteWarning:
+                    "Удалятся все фото, наборы и модели этой персоны. Отменить нельзя.",
+                feedback: {
+                    created: "Персона «{name}» создана",
+                    deleted: "Персона удалена",
+                },
+            },
             aiModels: {
                 name: "Базовые модели",
                 subtitle:
@@ -333,6 +367,7 @@ export const ru = {
                 deleteWarning:
                     "Вместе с администратором будут удалены все его персоны ({count}) — фото, наборы и модели. Отменить нельзя.",
                 deleteWarningEmpty: "Отменить нельзя.",
+                personas: "Персоны ({count})",
                 actions: {
                     block: "Заблокировать",
                     unblock: "Разблокировать",

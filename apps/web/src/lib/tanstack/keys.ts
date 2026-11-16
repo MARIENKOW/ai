@@ -3,6 +3,7 @@ import type {
     BlogParams,
     ImageParams,
     InvitationParams,
+    PersonaParams,
     UserParams,
     VideoParams,
 } from "@/lib/tanstack/listDefaults";
@@ -61,4 +62,11 @@ export const aiModelKeys = {
     /** Доступные для выбора, опционально по умению */
     available: (capability?: string) =>
         [...aiModelKeys.all, "available", capability ?? "all"] as const,
+};
+
+export const personaKeys = {
+    all: ["personas"] as const,
+    lists: () => [...personaKeys.all, "list"] as const,
+    list: (params: PersonaParams) => [...personaKeys.lists(), params] as const,
+    detail: (id: string) => [...personaKeys.all, "detail", id] as const,
 };

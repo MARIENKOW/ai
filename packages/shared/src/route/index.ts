@@ -43,6 +43,7 @@ export const ROUTE = {
         invitations: { path: "invitations" },
         invitation: { path: "invitation" },
         aiModels: { path: "ai-models" },
+        personas: { path: "personas" },
     },
 } as const;
 

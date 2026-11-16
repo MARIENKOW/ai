@@ -247,6 +247,40 @@ export const en: MessageStructure = {
                     name: "Sessions",
                 },
             },
+            personas: {
+                name: "Personas",
+                empty: "No personas yet",
+                emptyHint: "A persona is a character: appearance, photo sets and models.",
+                createFirst: "Create the first one",
+                datasets: "Sets: {count}",
+                models: "Models: {count}",
+                copy: "copy",
+                owner: "Admin: {email}",
+                noNote: "No note",
+                filter: {
+                    sortBy: "Sort by",
+                    createdAt: "Date created",
+                    updatedAt: "Date updated",
+                    name: "Name",
+                },
+                form: {
+                    title: "New persona",
+                    name: "Name",
+                    note: "Note",
+                },
+                actions: {
+                    create: "Create",
+                    delete: "Delete",
+                    more: "More",
+                    open: "Open",
+                },
+                deleteWarning:
+                    "All photos, sets and models of this persona will be deleted. This cannot be undone.",
+                feedback: {
+                    created: "Persona “{name}” created",
+                    deleted: "Persona deleted",
+                },
+            },
             aiModels: {
                 name: "Base models",
                 subtitle:
@@ -333,6 +367,7 @@ export const en: MessageStructure = {
                 deleteWarning:
                     "All of this administrator's personas ({count}) will be deleted too — photos, sets and models. This cannot be undone.",
                 deleteWarningEmpty: "This cannot be undone.",
+                personas: "Personas ({count})",
                 actions: {
                     block: "Block",
                     unblock: "Unblock",

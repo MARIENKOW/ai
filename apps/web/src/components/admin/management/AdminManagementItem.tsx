@@ -18,6 +18,9 @@ import { BlockAdminButton } from "@/components/admin/management/actions/BlockAdm
 import { DeleteAdminButton } from "@/components/admin/management/actions/DeleteAdminButton";
 import { StyledAvatar } from "@/components/ui/StyledAvatar";
 import { StyledDivider } from "@/components/ui/StyledDivider";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import { FULL_PATH_ROUTE } from "@myorg/shared/route";
+import { Link } from "@/i18n/navigation";
 
 export default function AdminManagementItem({ admin }: { admin: AdminManagementDto }) {
     const t = useTranslations();
@@ -199,6 +202,25 @@ export default function AdminManagementItem({ admin }: { admin: AdminManagementD
                         py: 1,
                     }}
                 >
+                    {/* Персоны админа — список с фильтром по нему */}
+                    <Box
+                        component={Link}
+                        href={`${FULL_PATH_ROUTE.admin.personas.path}?ownerId=${admin.id}`}
+                        sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 0.5,
+                            mr: "auto",
+                            typography: "caption",
+                            fontWeight: 600,
+                            textDecoration: "none",
+                            color: admin.personaCount > 0 ? "primary.main" : "text.disabled",
+                            "&:hover": { color: "primary.dark" },
+                        }}
+                    >
+                        <GroupsOutlinedIcon sx={{ fontSize: 16 }} />
+                        {t("pages.admin.admins.personas", { count: admin.personaCount })}
+                    </Box>
                     <BlockAdminButton admin={admin} />
                     <DeleteAdminButton
                         adminId={admin.id}
