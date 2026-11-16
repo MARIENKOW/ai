@@ -246,6 +246,69 @@ export const ru = {
                     name: "Сессии",
                 },
             },
+            aiModels: {
+                name: "Базовые модели",
+                subtitle:
+                    "Какие нейросети доступны на платформе. Выключенные модели не видны админам и не тратят ресурсы.",
+                primary: "Основные",
+                auxiliary: "Вспомогательные",
+                hardware: {
+                    title: "Это железо",
+                    mac: "Mac",
+                    nvidia: "NVIDIA",
+                    macHint:
+                        "Лёгкие модели работают, тяжёлые — экспериментально или недоступны. Полноценный режим — на NVIDIA.",
+                    nvidiaHint:
+                        "Полноценный режим: доступны все модели и обучение.",
+                },
+                status: {
+                    ok: "Работает",
+                    experimental: "Экспериментально",
+                    unsupported: "Не поддерживается",
+                    unsupportedHint: "Не запустится на этом железе",
+                },
+                speed: {
+                    fast: "быстро",
+                    medium: "средне",
+                    slow: "медленно",
+                },
+                resources: {
+                    vram: "≈{value} ГБ памяти",
+                    disk: "≈{value} ГБ на диске",
+                },
+                capability: {
+                    TEXT_TO_IMAGE: "Фото по тексту",
+                    IMAGE_EDIT: "Редактирование фото",
+                    LORA_TRAINING: "Обучение LoRA",
+                    IMAGE_TO_VIDEO: "Видео из фото",
+                    CAPTION: "Подписи к фото",
+                    UPSCALE: "Увеличение",
+                    DETAIL: "Доработка лица и рук",
+                    SEGMENT: "Маски",
+                    POSE: "Поза",
+                    BG_REMOVE: "Удаление фона",
+                    FACE: "Лица",
+                    TTS: "Озвучка",
+                    LIPSYNC: "Синхронизация губ",
+                    PROMPT_HELPER: "Помощник промптов",
+                },
+                enabled: "Включена",
+                disabled: "Выключена",
+                license: "Лицензия: {license}",
+                defaultFor: "По умолчанию: {capabilities}",
+                defaults: {
+                    title: "По умолчанию",
+                    hint: "Какая модель выбрана заранее для каждого действия. Список — только из включённых.",
+                    none: "Не выбрано",
+                    noModels: "Нет включённых моделей",
+                },
+                feedback: {
+                    enabled: "Модель включена",
+                    disabled: "Модель выключена",
+                    defaultSet: "Модель по умолчанию сохранена",
+                    defaultCleared: "Модель по умолчанию снята",
+                },
+            },
             admins: {
                 name: "Администраторы",
                 status: {

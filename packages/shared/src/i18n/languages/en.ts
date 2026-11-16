@@ -247,6 +247,68 @@ export const en: MessageStructure = {
                     name: "Sessions",
                 },
             },
+            aiModels: {
+                name: "Base models",
+                subtitle:
+                    "Which neural networks are available on the platform. Disabled models are hidden from admins and use no resources.",
+                primary: "Primary",
+                auxiliary: "Auxiliary",
+                hardware: {
+                    title: "This hardware",
+                    mac: "Mac",
+                    nvidia: "NVIDIA",
+                    macHint:
+                        "Light models work, heavy ones are experimental or unavailable. Full mode runs on NVIDIA.",
+                    nvidiaHint: "Full mode: all models and training are available.",
+                },
+                status: {
+                    ok: "Works",
+                    experimental: "Experimental",
+                    unsupported: "Not supported",
+                    unsupportedHint: "Will not run on this hardware",
+                },
+                speed: {
+                    fast: "fast",
+                    medium: "medium",
+                    slow: "slow",
+                },
+                resources: {
+                    vram: "≈{value} GB memory",
+                    disk: "≈{value} GB on disk",
+                },
+                capability: {
+                    TEXT_TO_IMAGE: "Text to image",
+                    IMAGE_EDIT: "Image editing",
+                    LORA_TRAINING: "LoRA training",
+                    IMAGE_TO_VIDEO: "Image to video",
+                    CAPTION: "Captions",
+                    UPSCALE: "Upscale",
+                    DETAIL: "Face & hands fix",
+                    SEGMENT: "Masks",
+                    POSE: "Pose",
+                    BG_REMOVE: "Background removal",
+                    FACE: "Faces",
+                    TTS: "Text to speech",
+                    LIPSYNC: "Lip sync",
+                    PROMPT_HELPER: "Prompt helper",
+                },
+                enabled: "Enabled",
+                disabled: "Disabled",
+                license: "License: {license}",
+                defaultFor: "Default for: {capabilities}",
+                defaults: {
+                    title: "Defaults",
+                    hint: "Which model is preselected for each action. Only enabled models are listed.",
+                    none: "Not selected",
+                    noModels: "No enabled models",
+                },
+                feedback: {
+                    enabled: "Model enabled",
+                    disabled: "Model disabled",
+                    defaultSet: "Default model saved",
+                    defaultCleared: "Default model cleared",
+                },
+            },
             admins: {
                 name: "Administrators",
                 status: {

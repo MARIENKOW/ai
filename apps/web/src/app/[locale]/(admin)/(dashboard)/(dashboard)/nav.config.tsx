@@ -3,6 +3,7 @@ import { FULL_PATH_ROUTE } from "@myorg/shared/route";
 import HomeIcon from "@mui/icons-material/Home";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import PeopleIcon from "@mui/icons-material/People";
+import HubOutlinedIcon from "@mui/icons-material/HubOutlined";
 import { AdminDto } from "@myorg/shared/dto";
 
 export const NAV_GROUPS: (role: AdminDto["role"]) => NavGroup[] = (role) => [
@@ -22,6 +23,14 @@ export const NAV_GROUPS: (role: AdminDto["role"]) => NavGroup[] = (role) => [
         ? [
               {
                   items: [
+                      {
+                          label: "pages.admin.aiModels.name",
+                          href: FULL_PATH_ROUTE.admin.aiModels.path,
+                          activeLink: {
+                              safe: [FULL_PATH_ROUTE.admin.aiModels.path],
+                          },
+                          icon: <HubOutlinedIcon />,
+                      },
                       {
                           label: "pages.admin.admins.name",
                           href: FULL_PATH_ROUTE.admin.admins.path,

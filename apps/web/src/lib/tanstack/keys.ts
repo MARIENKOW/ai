@@ -53,3 +53,12 @@ export const userKeys = {
 export const userSessionKeys = {
     all: (userId: string) => ["user-sessions", userId] as const,
 };
+
+export const aiModelKeys = {
+    all: ["ai-models"] as const,
+    /** Весь реестр — страница «Базовые модели» (SUPERADMIN) */
+    registry: () => [...aiModelKeys.all, "registry"] as const,
+    /** Доступные для выбора, опционально по умению */
+    available: (capability?: string) =>
+        [...aiModelKeys.all, "available", capability ?? "all"] as const,
+};
