@@ -8,7 +8,10 @@ import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { ImageService } from "@/infrastructure/file/img/image.service";
 import { ValidationException } from "@/common/exception/validation.exception";
 import { AdminActor } from "@/modules/auth/auth.type";
-import { personaAccessWhere } from "@/modules/persona/persona.access";
+import {
+    assertPersonaAccess,
+    personaAccessWhere,
+} from "@/modules/persona/persona.access";
 import {
     DATASET_ORIGINAL_PROCESSING,
     DATASET_TRAIN_PROCESSING,
@@ -47,7 +50,7 @@ export class DatasetService {
         actor: AdminActor,
         personaId: string,
     ): Promise<PersonaDatasetDto[]> {
-        await this.assertPersona(actor, personaId);
+        await assertPersonaAccess(this.prisma, actor, personaId);
         const datasets = await this.prisma.personaDataset.findMany({
             where: { personaId },
             include: datasetInclude,
@@ -75,7 +78,7 @@ export class DatasetService {
         personaId: string,
         { name, note }: CreatePersonaDatasetDtoOutput,
     ): Promise<PersonaDatasetDto> {
-        await this.assertPersona(actor, personaId);
+        await assertPersonaAccess(this.prisma, actor, personaId);
         const dataset = await this.prisma.personaDataset.create({
             data: { personaId, name, note: note || null },
             include: datasetInclude,
@@ -267,17 +270,6 @@ export class DatasetService {
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
-
-    private async assertPersona(
-        actor: AdminActor,
-        personaId: string,
-    ): Promise<void> {
-        const persona = await this.prisma.persona.findFirst({
-            where: personaAccessWhere(actor, personaId),
-            select: { id: true },
-        });
-        if (!persona) throw new NotFoundException();
-    }
 
     private async find(
         actor: AdminActor,

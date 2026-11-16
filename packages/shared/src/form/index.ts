@@ -22,6 +22,7 @@ export * from "./schema/blog/Blog.schema";
 export * from "./schema/aiModel/AiModelSchema";
 export * from "./schema/persona/PersonaSchema";
 export * from "./schema/persona/PersonaDatasetSchema";
+export * from "./schema/persona/PersonaModelSchema";
 
 export * from "./types";
 export * from "./constants";

@@ -94,6 +94,14 @@ export const ru = {
                 max: `максимум ${DATASET_CAPTION_MAX_LENGTH} символов`,
             },
         },
+        personaModel: {
+            baseModel: {
+                unavailable: "Базовая модель недоступна",
+            },
+            dataset: {
+                notFound: "Набор не найден",
+            },
+        },
         persona: {
             name: {
                 max: `максимум ${PERSONA_NAME_MAX_LENGTH} символов`,

@@ -2,10 +2,12 @@ import { florence2 } from "@/modules/ai-models/registry/florence-2/model";
 import { flux2Dev } from "@/modules/ai-models/registry/flux-2-dev/model";
 import { ModelDefinition } from "@/modules/ai-models/registry/types";
 import { zImageTurbo } from "@/modules/ai-models/registry/z-image-turbo/model";
+import { zImage } from "@/modules/ai-models/registry/z-image/model";
 
 /** Все модели платформы. Порядок = порядок в интерфейсе. */
 export const AI_MODELS: readonly ModelDefinition[] = [
     zImageTurbo,
+    zImage,
     flux2Dev,
     florence2,
 ];

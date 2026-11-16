@@ -165,6 +165,7 @@ export const ENDPOINT = {
                 order: { path: "order" },
             },
         },
+        models: { path: "models" },
     },
     resetPasswordToken: {
         path: "reset-password-token",

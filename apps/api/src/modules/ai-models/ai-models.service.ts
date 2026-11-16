@@ -109,6 +109,55 @@ export class AiModelsService {
         return this.getAll();
     }
 
+    /**
+     * Можно ли сейчас использовать модель для умения: есть в реестре, умеет,
+     * включена SUPERADMIN-ом и запускается на этом железе.
+     */
+    async isAvailable(
+        modelId: string,
+        capability: AiCapability,
+    ): Promise<boolean> {
+        const model = getModel(modelId);
+        if (
+            !model?.capabilities.includes(capability) ||
+            !this.isRunnable(model)
+        ) {
+            return false;
+        }
+        const setting = await this.prisma.aiModelSetting.findUnique({
+            where: { modelId },
+        });
+        return setting?.enabled ?? false;
+    }
+
+    /** Название и доступность сразу для нескольких моделей — одним запросом к БД */
+    async resolve(
+        modelIds: string[],
+    ): Promise<Map<string, { name: string; available: boolean }>> {
+        const unique = [...new Set(modelIds)];
+        const settings = await this.prisma.aiModelSetting.findMany({
+            where: { modelId: { in: unique }, enabled: true },
+            select: { modelId: true },
+        });
+        const enabled = new Set(settings.map((s) => s.modelId));
+
+        return new Map(
+            unique.map((id) => {
+                const model = getModel(id);
+                return [
+                    id,
+                    {
+                        name: model?.name ?? id,
+                        available:
+                            !!model &&
+                            enabled.has(id) &&
+                            this.isRunnable(model),
+                    },
+                ];
+            }),
+        );
+    }
+
     private async overview(
         filter: (model: ModelDefinition, enabled: boolean) => boolean,
     ): Promise<AiModelsOverviewDto> {

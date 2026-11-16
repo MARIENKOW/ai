@@ -95,6 +95,14 @@ export const en: MessageStructure = {
                 max: `maximum ${DATASET_CAPTION_MAX_LENGTH} characters`,
             },
         },
+        personaModel: {
+            baseModel: {
+                unavailable: "Base model is not available",
+            },
+            dataset: {
+                notFound: "Photo set not found",
+            },
+        },
         persona: {
             name: {
                 max: `maximum ${PERSONA_NAME_MAX_LENGTH} characters`,

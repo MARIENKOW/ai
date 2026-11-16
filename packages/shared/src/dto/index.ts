@@ -16,3 +16,4 @@ export * from "./GenerationJobDto";
 export * from "./AiModelDto";
 export * from "./PersonaDto";
 export * from "./PersonaDatasetDto";
+export * from "./PersonaModelDto";
