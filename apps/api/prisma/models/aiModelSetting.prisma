@@ -1,0 +1,19 @@
+// Настройки базовых моделей из реестра. Сами модели описаны в коде —
+// здесь только то, чем суперадмин управляет из админки без деплоя.
+model AiModelSetting {
+    modelId   String   @id // id из реестра
+    enabled   Boolean  @default(false)
+    updatedAt DateTime @updatedAt
+
+    @@map("ai_model_settings")
+}
+
+// Модель по умолчанию для действия (TEXT_TO_IMAGE, IMAGE_EDIT, LORA_TRAINING ...).
+// capability — строка из реестра; проверяется в сервисе.
+model AiModelDefault {
+    capability String   @id
+    modelId    String
+    updatedAt  DateTime @updatedAt
+
+    @@map("ai_model_defaults")
+}

@@ -11,6 +11,9 @@ model Image {
     blog     Blog?   @relation("BlogMainImage")
     blogBody Blog[]  @relation("BlogBodyImages")
     video Video? // обратная связь — без неё Prisma не скомпилирует
+    personaAvatar   Persona?      @relation("PersonaAvatar")
+    datasetOriginal DatasetImage? @relation("DatasetImageOriginal")
+    datasetTrain    DatasetImage? @relation("DatasetImageTrain")
     height     Int
     size       Int             // байты
     createdAt  DateTime        @default(now())

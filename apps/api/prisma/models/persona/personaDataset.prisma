@@ -1,0 +1,52 @@
+// Набор фото персоны (датасет) — «ядро» внешности.
+// Один набор может использоваться несколькими моделями персоны.
+model PersonaDataset {
+    id   String  @id @default(uuid())
+    name String
+    note String?
+
+    personaId String
+    persona   Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+    images DatasetImage[]
+    models PersonaModel[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([personaId])
+    @@map("persona_datasets")
+}
+
+// Фото в наборе.
+// original — файл как загрузили/сгенерировали; train — подготовленная копия для обучения (~1024px).
+model DatasetImage {
+    id String @id @default(uuid())
+
+    datasetId String
+    dataset   PersonaDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+    originalId String @unique
+    original   Image  @relation("DatasetImageOriginal", fields: [originalId], references: [id], onDelete: Restrict)
+
+    trainId String? @unique
+    train   Image?  @relation("DatasetImageTrain", fields: [trainId], references: [id], onDelete: SetNull)
+
+    caption    String?            @db.Text
+    source     DatasetImageSource @default(UPLOAD)
+    // Сходство лица с эталоном персоны, 0..1 (InsightFace). null — ещё не считали
+    similarity Float?
+    // Порядок в сетке датасета
+    position   Int                @default(0)
+
+    createdAt DateTime @default(now())
+
+    @@index([datasetId, position])
+    @@map("dataset_images")
+}
+
+enum DatasetImageSource {
+    UPLOAD    // загружено вручную
+    GENERATED // сгенерировано по промпту
+    AUGMENTED // получено через «Дополнить» из других фото
+}

@@ -3,4 +3,7 @@ enum FileEntityType {
     BLOG_IMAGE
     BLOG_MAIN_IMAGE
     AVATAR
+    PERSONA_AVATAR
+    DATASET_ORIGINAL
+    DATASET_TRAIN
 }

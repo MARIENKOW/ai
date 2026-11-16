@@ -20,6 +20,19 @@ export const FILE_CONFIG: Record<FileEntityType, FileEntityConfig> = {
         folder: "blog/main-image",
         private: false,
     },
+    // Персоны: файлы публичные по ссылке, ссылку выдаём только через guard (владелец / SUPERADMIN)
+    [FileEntityType.PERSONA_AVATAR]: {
+        folder: "personas/avatars",
+        private: false,
+    },
+    [FileEntityType.DATASET_ORIGINAL]: {
+        folder: "datasets/original",
+        private: false,
+    },
+    [FileEntityType.DATASET_TRAIN]: {
+        folder: "datasets/train",
+        private: false,
+    },
 };
 
 export const FILE_PUBLIC: FileEntityConfig[] = Object.entries(FILE_CONFIG)

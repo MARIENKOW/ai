@@ -1,0 +1,29 @@
+// Персона — группа моделей одного персонажа («Амина»).
+// Принадлежит одному админу; при удалении админа удаляется вместе со всем содержимым.
+model Persona {
+    id      String  @id @default(uuid())
+    name    String
+    note    String?
+
+    ownerId String
+    owner   Admin   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    // Аватарка — как у Admin/User: отдельная запись Image, при её удалении поле обнуляется
+    avatarId String? @unique
+    avatar   Image?  @relation("PersonaAvatar", fields: [avatarId], references: [id], onDelete: SetNull)
+
+    // Копия, сделанная суперадмином. Почта источника — просто текст, без связи:
+    // админа-источника могут удалить, а пометка должна остаться
+    isCopy          Boolean   @default(false)
+    copiedFromEmail String?
+    copiedAt        DateTime?
+
+    datasets PersonaDataset[]
+    models   PersonaModel[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@index([ownerId])
+    @@map("personas")
+}
