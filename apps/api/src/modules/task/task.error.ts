@@ -26,6 +26,8 @@ const serializeOne = (err: unknown, depth: number): Record<string, unknown> => {
         code?: unknown;
         status?: unknown;
         cause?: unknown;
+        /** Подробности от внешней системы (например, ответ ComfyUI с ошибками нод) */
+        details?: unknown;
     };
     return {
         name: e.name,
@@ -33,6 +35,7 @@ const serializeOne = (err: unknown, depth: number): Record<string, unknown> => {
         ...(e instanceof TaskError && { key: e.key }),
         ...(e.code !== undefined && { code: toJsonSafe(e.code) }),
         ...(e.status !== undefined && { status: toJsonSafe(e.status) }),
+        ...(e.details !== undefined && { details: toJsonSafe(e.details) }),
         ...(e.stack && { stack: e.stack.slice(0, STACK_MAX) }),
         ...(e.cause !== undefined &&
             depth < CAUSE_DEPTH && { cause: serializeOne(e.cause, depth + 1) }),

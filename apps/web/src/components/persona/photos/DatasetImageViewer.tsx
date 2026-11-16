@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Box, Dialog, TextField, useMediaQuery, useTheme } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import { useTranslations } from "next-intl";
 import { DatasetImageDto } from "@myorg/shared/dto";
@@ -212,6 +214,91 @@ export function DatasetImageViewer({
                                 })
                             }
                         />
+
+                        {image.generation && (
+                            <Box
+                                sx={(theme) => ({
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 0.5,
+                                    p: 1.25,
+                                    borderRadius: 2,
+                                    border: "1px solid",
+                                    borderColor: alpha(
+                                        theme.palette.primary.main,
+                                        0.3,
+                                    ),
+                                    bgcolor: alpha(
+                                        theme.palette.primary.main,
+                                        0.06,
+                                    ),
+                                })}
+                            >
+                                <Box
+                                    display="flex"
+                                    alignItems="center"
+                                    gap={0.75}
+                                    color="primary.main"
+                                >
+                                    <AutoAwesomeIcon sx={{ fontSize: 16 }} />
+                                    <StyledTypography
+                                        variant="subtitle2"
+                                        fontWeight={700}
+                                    >
+                                        {t(
+                                            "pages.admin.personas.photos.generate.generated",
+                                        )}
+                                    </StyledTypography>
+                                </Box>
+                                <StyledTypography
+                                    variant="caption"
+                                    color="text.secondary"
+                                >
+                                    {t(
+                                        "pages.admin.personas.photos.generate.promptLabel",
+                                    )}
+                                </StyledTypography>
+                                <StyledTypography
+                                    variant="body2"
+                                    sx={{ wordBreak: "break-word" }}
+                                    title={image.generation.fullPrompt}
+                                >
+                                    {image.generation.prompt}
+                                </StyledTypography>
+                                {image.generation.negativePrompt && (
+                                    <>
+                                        <StyledTypography
+                                            variant="caption"
+                                            color="text.secondary"
+                                        >
+                                            {t(
+                                                "pages.admin.personas.photos.generate.negative",
+                                            )}
+                                        </StyledTypography>
+                                        <StyledTypography
+                                            variant="body2"
+                                            sx={{ wordBreak: "break-word" }}
+                                        >
+                                            {image.generation.negativePrompt}
+                                        </StyledTypography>
+                                    </>
+                                )}
+                                <StyledTypography
+                                    variant="caption"
+                                    color="text.disabled"
+                                >
+                                    {t(
+                                        "pages.admin.personas.photos.generate.details",
+                                        {
+                                            model: image.generation.modelId,
+                                            width: image.generation.width,
+                                            height: image.generation.height,
+                                            seed: image.generation.seed,
+                                        },
+                                    )}
+                                </StyledTypography>
+                            </Box>
+                        )}
 
                         <StyledDivider />
 

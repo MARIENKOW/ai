@@ -1,13 +1,19 @@
 import { JobsOptions } from "bullmq";
+import { TASK_TIMINGS } from "@myorg/shared/dto";
 
 /** Пульс выполняющейся задачи: обновляем heartbeatAt и проверяем, не запросили ли отмену */
-export const TASK_HEARTBEAT_MS = 10_000;
+export const TASK_HEARTBEAT_MS = TASK_TIMINGS.heartbeatMs;
 
-/** Пульса нет дольше этого — процесс, выполнявший задачу, умер: задача «прервана» */
-export const TASK_STALE_MS = 60_000;
+/** Пульса нет дольше этого — процесс, выполнявший задачу, умер: задача «прервана» / продолжается */
+export const TASK_STALE_MS = TASK_TIMINGS.staleMs;
 
 /** Как часто сторож ищет прерванные задачи */
-export const TASK_WATCHDOG_INTERVAL_MS = 60_000;
+export const TASK_WATCHDOG_INTERVAL_MS = TASK_TIMINGS.watchdogMs;
+
+/** «Проверить сейчас»: пропущено 2 пульса — процесс точно не жив */
+export const TASK_CHECK_AFTER_MS = TASK_TIMINGS.checkAfterMs;
+/** Сколько раз продолжать задачу после падения процесса (resumable-обработчики), дальше — «прервана» */
+export const TASK_MAX_RESUMES = 3;
 
 /** Прогресс пишем в БД не чаще (этап и 100% — сразу) */
 export const TASK_PROGRESS_THROTTLE_MS = 500;

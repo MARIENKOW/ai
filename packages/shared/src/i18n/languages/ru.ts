@@ -21,6 +21,8 @@ import {
     DATASET_CAPTION_MAX_LENGTH,
     DATASET_UPLOAD_MAX_FILES,
     DATASET_MAX_IMAGES,
+    GENERATE_MAX_COUNT,
+    GENERATE_PROMPT_MAX_LENGTH,
     DATASET_IMAGE_MIN_SIDE,
     DATASET_IMAGE_CONFIG,
 } from "../../form/constants";
@@ -90,6 +92,12 @@ export const ru = {
             note: {
                 max: `максимум ${INVITATION_NOTE_MAX_LENGTH} символов`,
             },
+        },
+        generate: {
+            promptRequired: "Опишите, что сгенерировать",
+            promptTooLong: `максимум ${GENERATE_PROMPT_MAX_LENGTH} символов`,
+            countRange: `от 1 до ${GENERATE_MAX_COUNT}`,
+            noModel: "Нет модели для генерации фото",
         },
         dataset: {
             reserveLocked: "Запас нельзя переименовать или удалить",
@@ -320,6 +328,113 @@ export const ru = {
                 owner: "Админ: {email}",
                 noNote: "Без заметки",
                 photos: {
+                    filter: {
+                        all: "Все · {count}",
+                        uploaded: "Загруженные · {count}",
+                        generated: "Сгенерированные · {count}",
+                        dragHint:
+                            "С фильтром порядок не меняется — фото можно перетащить только на другой набор",
+                    },
+                    generate: {
+                        trigger: {
+                            busy: "Генерируется · {done} из {total}",
+                            done: "Сгенерировано · {done}",
+                            partial: "Сгенерировано {done} из {total} · есть ошибки",
+                            failedHint: "нажмите, чтобы посмотреть ошибку",
+                            waiting: "ComfyUI не отвечает",
+                            waitingHint:
+                                "попытка {attempt} из {attempts} через {seconds} с",
+                            waitingNow: "попытка {attempt} из {attempts}…",
+                            lost: "Связь с генерацией потеряна",
+                            open: "Открыть генерацию",
+                        },
+                        queue: {
+                            title: "Генерация",
+                            photo: "Фото {n}",
+                            skipped: "отменено",
+                            missed: "не сделано",
+                            dismiss: "Убрать из списка",
+                            status: {
+                                SUCCEEDED: "Готово · {done} фото",
+                                FAILED: "Ошибка · сделано {done} из {total}",
+                                CANCELLED: "Отменено · сделано {done}",
+                                INTERRUPTED: "Прервано · сделано {done} из {total}",
+                            },
+                            withCancelled: "{status} · отменено {count}",
+                            waiting: "ComfyUI не отвечает",
+                            waitingHint:
+                                "Запустите ComfyUI — генерация продолжится сама. Не ответит и на последнюю попытку — будет ошибка, готовые фото останутся.",
+                            probe: "Проверить сейчас",
+                            probeFailed:
+                                "ComfyUI пока не отвечает — попытки идут дальше",
+                            probeOk: "ComfyUI ответил — продолжаю",
+                            repeat: "Повторить",
+                            repeatHint: "Ещё {count} фото с тем же промптом",
+                            resuming: "Продолжаю после перезапуска сервера…",
+                            retryMissing: "Доделать {count}",
+                        },
+                        lost: {
+                            hint:
+                                "Сервер, похоже, перезапускался — уже сделанные фото сохранены, генерация продолжится с того же места.",
+                            autoIn: "Продолжу сам через {seconds} с",
+                            soon: "Продолжаю вот-вот…",
+                            check: "Проверить сейчас",
+                            checkIn: "Проверить через {seconds} с",
+                            alive: "Генерация жива — просто долго отвечала",
+                        },
+                        tile: {
+                            queued: "в очереди",
+                            starting: "запуск…",
+                            step: "шаг {step}/{steps}",
+                            saving: "сохраняю…",
+                            remove: "Отменить это фото",
+                        },
+                        bar: {
+                            title: "Генерация",
+                            queued: "ждёт очереди — сейчас выполняется другая задача",
+                            preparing: "подготовка…",
+                            progress: "{done} из {total}",
+                            eta: "осталось ≈ {time}",
+                            cancelAll: "Отменить всё",
+                            cancelTitle: "Остановить генерацию?",
+                            cancelHint:
+                                "Готовые фото останутся в наборе, остальные делаться не будут.",
+                        },
+                        button: "Сгенерировать",
+                        title: "Сгенерировать фото",
+                        prompt: "Что на фото",
+                        negative: "Негативный промпт",
+                        negativeHint:
+                            "Чего не должно быть на фото: blurry, extra fingers, watermark…",
+                        promptHint:
+                            "Сцена, одежда, место, свет, ракурс — лучше по-английски. Внешность берётся из паспорта.",
+                        count: "Сколько фото",
+                        custom: "Своё",
+                        size: "Размер",
+                        sizes: {
+                            portrait: "Портрет",
+                            square: "Квадрат",
+                            landscape: "Пейзаж",
+                        },
+                        target: "Куда положить",
+                        passport: "Добавить паспорт внешности",
+                        passportHint: "К промпту добавится: {prompt}",
+                        passportEmpty:
+                            "Паспорт не заполнен — заполните его на вкладке «Обзор», чтобы внешность была стабильнее",
+                        model: "Модель",
+                        noModels:
+                            "Нет включённой модели для фото по тексту на этом железе",
+                        openRegistry: "Базовые модели",
+                        estimate: "≈ {time} на этом железе",
+                        submit: "Сгенерировать",
+                        started:
+                            "Генерация запущена — фото появятся в наборе по мере готовности",
+                        busy: "По набору идёт генерация — дождитесь её окончания или отмените на странице «Задачи»",
+                        running: "Идёт генерация: {stage}",
+                        generated: "Сгенерировано",
+                        promptLabel: "Промпт",
+                        details: "{model} · {width}×{height} · seed {seed}",
+                    },
                     reserve: {
                         name: "Запас",
                         hint: "Фото «на потом»: не участвуют в обучении. Перетащите сюда лишние фото из набора или отсюда — в нужный набор.",
@@ -617,6 +732,18 @@ export const ru = {
                     "Какие нейросети доступны на платформе. Выключенные модели не видны админам и не тратят ресурсы.",
                 primary: "Основные",
                 auxiliary: "Вспомогательные",
+                engine: {
+                    title: "Движок генерации",
+                    online: "ComfyUI подключён",
+                    offline: "ComfyUI не отвечает",
+                    version: "версия {version}",
+                    device: "устройство {device}",
+                    memory: "память {free} из {total} ГБ свободно",
+                    queue: "в очереди: {running} выполняется, {pending} ждёт",
+                    offlineHint:
+                        "Запустите ComfyUI Desktop (экземпляр «ai») и проверьте адрес {url}. Генерация недоступна, пока он не отвечает.",
+                    checked: "проверено {time}",
+                },
                 hardware: {
                     title: "Это железо",
                     mac: "Mac",
@@ -1070,6 +1197,7 @@ export const ru = {
     },
     tasks: {
         type: {
+            GENERATE_DATASET_IMAGES: "Генерация фото",
             DEMO: "Тестовая задача",
         },
         status: {
@@ -1081,10 +1209,26 @@ export const ru = {
             INTERRUPTED: "Прервана",
         },
         stage: {
+            checking: "Проверка модели и движка",
+            generating: "Фото {current} из {total}",
+            generatingStep: "Фото {current} из {total} · шаг {step}/{steps}",
+            engineWaiting:
+                "ComfyUI не отвечает · попытка переподключения {attempt} из {attempts}",
+            resuming: "Продолжаю после перезапуска сервера",
             preparing: "Подготовка",
             step: "Шаг {current} из {total}",
         },
         error: {
+            engineRestarted: "ComfyUI перезапускали посреди работы, задание потерялось дважды — повторите генерацию",
+            engineOffline: "ComfyUI не отвечает — запустите его и повторите задачу",
+            engineOfflineStart:
+                "ComfyUI не отвечает — запустите его и нажмите ещё раз",
+            modelUnavailable: "Модель недоступна: выключена, не запускается на этом железе или не подключена к ComfyUI",
+            datasetGone: "Набор удалён — генерация остановлена",
+            datasetFull: "Набор заполнен — генерация остановлена, готовые фото сохранены",
+            noImages: "ComfyUI закончил работу, но не вернул картинку",
+            notSkippable: "Эту задачу нельзя менять по элементам",
+            nothingToRetry: "Повторять нечего: все фото сделаны или отменены",
             interrupted: "Задача прервана: сервер перезапускался или упал. Её можно повторить.",
             unknownType: "Неизвестный тип задачи",
             invalidParams: "Неверные параметры задачи",
@@ -1099,6 +1243,9 @@ export const ru = {
             FAILED: "«{type}» — ошибка",
             INTERRUPTED: "«{type}» — прервана",
             open: "Открыть",
+            details: "Подробнее",
+            show: "Показать",
+            generated: "{count} фото",
         },
     },
     common: {

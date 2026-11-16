@@ -1,7 +1,7 @@
 {
     "extends": "../../tsconfig.json",
     "references": [{ "path": "../../packages/shared" }],
-    "include": ["src"],
+    "include": ["src", "src/modules/ai-models/registry/**/*.json"],
     "compilerOptions": {
         "module": "node16",
         "moduleResolution": "node16",
@@ -9,6 +9,7 @@
 
         "strict": true,
         "esModuleInterop": true,
+        "resolveJsonModule": true,
         "allowSyntheticDefaultImports": true,
 
         "experimentalDecorators": true,

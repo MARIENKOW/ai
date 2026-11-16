@@ -2,11 +2,17 @@
 
 import { forwardRef } from "react";
 import { Box, Checkbox } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { alpha, keyframes } from "@mui/material/styles";
 import NotesIcon from "@mui/icons-material/Notes";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { useTranslations } from "next-intl";
 import { DatasetImageDto } from "@myorg/shared/dto";
 import { StyledTooltip } from "@/components/ui/StyledTooltip";
+
+const appear = keyframes`
+    from { opacity: 0; transform: scale(0.96); filter: blur(6px); }
+    to { opacity: 1; transform: none; filter: none; }
+`;
 
 interface Props extends React.HTMLAttributes<HTMLDivElement> {
     image: DatasetImageDto;
@@ -45,6 +51,10 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
                 sx={(theme) => ({
                     position: "relative",
                     aspectRatio: "1 / 1",
+                    // Сгенерированное фото плавно проявляется на месте заготовки
+                    ...(image.source === "GENERATED" && {
+                        animation: `${appear} 0.5s ease-out`,
+                    }),
                     borderRadius: 2,
                     overflow: "hidden",
                     cursor: dragging ? "grabbing" : "pointer",
@@ -124,6 +134,39 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
                         },
                     }}
                 />
+
+                {/* ✨ — сгенерировано (source = GENERATED) */}
+                {image.source === "GENERATED" && (
+                    <StyledTooltip
+                        title={
+                            image.generation?.prompt
+                                ? `${t("pages.admin.personas.photos.generate.generated")}: ${image.generation.prompt}`
+                                : t(
+                                      "pages.admin.personas.photos.generate.generated",
+                                  )
+                        }
+                        placement="top"
+                    >
+                        <Box
+                            sx={(theme) => ({
+                                position: "absolute",
+                                top: 6,
+                                right: 6,
+                                width: 24,
+                                height: 24,
+                                borderRadius: "50%",
+                                display: "grid",
+                                placeItems: "center",
+                                color: "#fff",
+                                background: `linear-gradient(135deg, ${theme.palette.secondary.main}, ${theme.palette.primary.main})`,
+                                boxShadow: `0 0 0 2px ${alpha("#fff", 0.6)}, 0 2px 6px rgba(0,0,0,0.35)`,
+                                "& svg": { fontSize: 14 },
+                            })}
+                        >
+                            <AutoAwesomeIcon />
+                        </Box>
+                    </StyledTooltip>
+                )}
 
                 <StyledTooltip
                     title={

@@ -33,6 +33,8 @@ export const serverEnvSchema = z
 
         // Железо для моделей: mac — эксперименты, nvidia — полноценно
         COMPUTE_PROFILE: z.enum(COMPUTE_PROFILES).default("mac"),
+        // Движок генерации ComfyUI: dev — http://127.0.0.1:8188, в Docker — host.docker.internal (docker-compose.yml)
+        COMFYUI_URL: z.string().url().default("http://127.0.0.1:8188"),
 
         // SMTP
         SMTP_HOST: z.string().min(1),

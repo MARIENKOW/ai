@@ -28,6 +28,8 @@ export const mapTask = (
     errorData: superAdmin ? asRecord(task.errorData) : null,
     attempts: task.attempts,
     cancelRequested: task.cancelRequested,
+    skipItems: task.skipItems,
+    heartbeatAt: task.heartbeatAt?.toISOString() ?? null,
     persona: task.persona
         ? { id: task.persona.id, name: task.persona.name }
         : null,

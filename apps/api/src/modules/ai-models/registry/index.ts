@@ -1,6 +1,7 @@
 import { florence2 } from "@/modules/ai-models/registry/florence-2/model";
 import { flux2Dev } from "@/modules/ai-models/registry/flux-2-dev/model";
 import { ModelDefinition } from "@/modules/ai-models/registry/types";
+import { assertWorkflowBindings } from "@/modules/ai-models/registry/workflow";
 import { zImageTurbo } from "@/modules/ai-models/registry/z-image-turbo/model";
 import { zImage } from "@/modules/ai-models/registry/z-image/model";
 
@@ -17,6 +18,7 @@ for (const model of AI_MODELS) {
     if (byId.has(model.id)) {
         throw new Error(`Реестр моделей: повторяется id "${model.id}"`);
     }
+    assertWorkflowBindings(model);
     byId.set(model.id, model);
 }
 

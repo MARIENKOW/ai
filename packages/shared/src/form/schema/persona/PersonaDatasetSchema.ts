@@ -1,6 +1,12 @@
 import z from "zod";
 import { DatasetCaption, PersonaName, PersonaNote } from "../../fields";
-import { DATASET_MAX_IMAGES } from "../../constants";
+import {
+    DATASET_MAX_IMAGES,
+    GENERATE_DEFAULT_SIZE,
+    GENERATE_MAX_COUNT,
+    GENERATE_PROMPT_MAX_LENGTH,
+    GENERATE_SIZE_KEYS,
+} from "../../constants";
 
 export const CreatePersonaDatasetSchema = z.object({
     name: PersonaName,
@@ -37,6 +43,51 @@ export type UpdateDatasetImageDtoInput = z.input<
 >;
 export type UpdateDatasetImageDtoOutput = z.infer<
     typeof UpdateDatasetImageSchema
+>;
+
+/** «Сгенерировать» в набор: окно на фронте и тело запроса */
+export const GenerateDatasetImagesSchema = z.object({
+    prompt: z
+        .string()
+        .trim()
+        .min(1, "form.generate.promptRequired")
+        .max(GENERATE_PROMPT_MAX_LENGTH, "form.generate.promptTooLong"),
+    /** «Чего не надо» — учитывается только моделями с supportsNegative */
+    negativePrompt: z
+        .string()
+        .trim()
+        .max(GENERATE_PROMPT_MAX_LENGTH, "form.generate.promptTooLong")
+        .optional(),
+    count: z.coerce
+        .number()
+        .int()
+        .min(1, "form.generate.countRange")
+        .max(GENERATE_MAX_COUNT, "form.generate.countRange"),
+    size: z.enum(GENERATE_SIZE_KEYS).default(GENERATE_DEFAULT_SIZE),
+    /** Добавить к промпту паспорт внешности персоны */
+    usePassport: z.boolean().default(true),
+    /** Куда класть: текущий набор (по умолчанию) или «Запас» */
+    datasetId: z.uuid().optional(),
+    /** Пусто — модель «по умолчанию» для фото по тексту */
+    modelId: z.string().trim().min(1).optional(),
+});
+
+export type GenerateDatasetImagesDtoInput = z.input<
+    typeof GenerateDatasetImagesSchema
+>;
+export type GenerateDatasetImagesDtoOutput = z.infer<
+    typeof GenerateDatasetImagesSchema
+>;
+
+/** Параметры задачи генерации: набор и модель уже выбраны и проверены */
+export const GenerateDatasetImagesTaskParamsSchema =
+    GenerateDatasetImagesSchema.extend({
+        datasetId: z.uuid(),
+        modelId: z.string().min(1),
+    });
+
+export type GenerateDatasetImagesTaskParams = z.infer<
+    typeof GenerateDatasetImagesTaskParamsSchema
 >;
 
 const DatasetImageIds = z

@@ -26,6 +26,23 @@ export const DATASET_MAX_IMAGES = 200;
 export const DATASET_IMAGE_MIN_SIDE = 512;
 /** Размер копии для обучения (по длинной стороне, без увеличения) */
 export const DATASET_TRAIN_SIZE = 1024;
+/** «Сгенерировать» в набор: сколько фото за раз и длина промпта */
+export const GENERATE_MAX_COUNT = 16;
+export const GENERATE_COUNT_PRESETS = [1, 2, 4, 8] as const;
+export const GENERATE_PROMPT_MAX_LENGTH = 2000;
+/** Размеры генерации (Z-Image и похожие обучены на ~1 Мп) */
+export const GENERATE_SIZES = {
+    portrait: { width: 832, height: 1216 },
+    square: { width: 1024, height: 1024 },
+    landscape: { width: 1216, height: 832 },
+} as const;
+export type GenerateSize = keyof typeof GENERATE_SIZES;
+export const GENERATE_SIZE_KEYS = Object.keys(GENERATE_SIZES) as [
+    GenerateSize,
+    ...GenerateSize[],
+];
+/** Для персоны чаще удобнее портрет */
+export const GENERATE_DEFAULT_SIZE: GenerateSize = "portrait";
 export const ALLOWED_IMAGE_MIME_TYPES = [
     // Основные
     "image/jpeg",

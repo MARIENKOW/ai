@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma";
 import { mapImage } from "@/infrastructure/file/img/image.mapper";
 import {
     DatasetImageDto,
+    DatasetImageGenerationDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
 } from "@myorg/shared/dto";
@@ -28,6 +29,29 @@ export type DatasetWithCover = Prisma.PersonaDatasetGetPayload<{
     include: typeof datasetInclude;
 }>;
 
+/** JSON параметров генерации из БД; старое/битое — null, ответ не падает */
+const parseGeneration = (value: unknown): DatasetImageGenerationDto | null => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return null;
+    }
+    const g = value as Partial<DatasetImageGenerationDto>;
+    if (typeof g.prompt !== "string" || typeof g.modelId !== "string") {
+        return null;
+    }
+    return {
+        prompt: g.prompt,
+        fullPrompt: typeof g.fullPrompt === "string" ? g.fullPrompt : g.prompt,
+        negativePrompt:
+            typeof g.negativePrompt === "string" ? g.negativePrompt : null,
+        modelId: g.modelId,
+        seed: Number(g.seed) || 0,
+        width: Number(g.width) || 0,
+        height: Number(g.height) || 0,
+        steps: typeof g.steps === "number" ? g.steps : null,
+        taskId: typeof g.taskId === "string" ? g.taskId : "",
+    };
+};
+
 export const mapDatasetImage = (
     image: DatasetImageWithFiles,
 ): DatasetImageDto => ({
@@ -36,6 +60,7 @@ export const mapDatasetImage = (
     train: image.train ? mapImage(image.train) : null,
     caption: image.caption ?? "",
     source: image.source,
+    generation: parseGeneration(image.generation),
     similarity: image.similarity ?? null,
     position: image.position,
     createdAt: image.createdAt.toISOString(),

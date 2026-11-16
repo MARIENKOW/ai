@@ -11,6 +11,7 @@ import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import LoadingElement from "@/components/feedback/LoadingElement";
 import ErrorHandlerElement from "@/components/feedback/error/ErrorHandlerElement";
 import { HardwareSummary } from "@/components/aiModels/HardwareSummary";
+import { EngineStatus } from "@/components/aiModels/EngineStatus";
 import { AiModelDefaults } from "@/components/aiModels/AiModelDefaults";
 import { AiModelCard } from "@/components/aiModels/AiModelCard";
 import { useAiModelRegistry } from "@/hooks/tanstack/useAiModels";
@@ -98,6 +99,7 @@ export default function AiModelsComponent() {
             ) : (
                 <>
                     <HardwareSummary overview={data} />
+                    <EngineStatus />
                     <AiModelDefaults overview={data} />
                     <Section
                         title={t("pages.admin.aiModels.primary")}

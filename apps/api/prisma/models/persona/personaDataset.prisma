@@ -36,6 +36,9 @@ model DatasetImage {
 
     caption    String?            @db.Text
     source     DatasetImageSource @default(UPLOAD)
+    // С чем сгенерировано (source = GENERATED): промпт, модель, seed, размер, шаги, id задачи —
+    // для подписи «Сгенерировано · промпт» в просмотре и для «повторить»
+    generation Json?
     // Сходство лица с эталоном персоны, 0..1 (InsightFace). null — ещё не считали
     similarity Float?
     // Порядок в сетке датасета

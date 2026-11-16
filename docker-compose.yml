@@ -86,6 +86,13 @@ services:
         image: api:latest
         restart: unless-stopped
         env_file: .env
+        environment:
+            # ComfyUI работает на хосте (Mac / сервер), не в контейнере: 127.0.0.1 здесь — сам контейнер.
+            # Прод с RunPod — задать COMFYUI_URL_DOCKER в .env.
+            COMFYUI_URL: ${COMFYUI_URL_DOCKER:-http://host.docker.internal:8188}
+        extra_hosts:
+            # На Mac (Docker Desktop) работает и так; на Linux-сервере нужна эта строка
+            - "host.docker.internal:host-gateway"
         depends_on:
             postgres:
                 condition: service_healthy

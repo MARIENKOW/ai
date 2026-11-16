@@ -1,4 +1,8 @@
-import { AiCapability, AiModelsOverviewDto } from "@myorg/shared/dto";
+import {
+    AiCapability,
+    AiEngineStatusDto,
+    AiModelsOverviewDto,
+} from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
     SetDefaultAiModelDtoOutput,
@@ -8,7 +12,7 @@ import { FetchCustom, FetchCustomReturn } from "@/utils/api";
 import { toSearchParams } from "@/utils/toSearchParams";
 
 const { path } = FULL_PATH_ENDPOINT.aiModels;
-const { all, enabled, defaults } = ENDPOINT.aiModels;
+const { all, enabled, defaults, engine } = ENDPOINT.aiModels;
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -19,6 +23,8 @@ export default class AiModelsService {
     ) => FetchCustomReturn<AiModelsOverviewDto>;
     /** Весь реестр — только SUPERADMIN */
     getAll: () => FetchCustomReturn<AiModelsOverviewDto>;
+    /** Состояние движка генерации (ComfyUI) — только SUPERADMIN */
+    getEngine: () => FetchCustomReturn<AiEngineStatusDto>;
     setEnabled: (
         id: string,
         body: ToggleAiModelDtoOutput,
@@ -44,6 +50,11 @@ export default class AiModelsService {
 
         this.getAll = () =>
             api<AiModelsOverviewDto>(`${path}/${all.path}`, { method: "GET" });
+
+        this.getEngine = () =>
+            api<AiEngineStatusDto>(`${path}/${engine.path}`, {
+                method: "GET",
+            });
 
         this.setEnabled = (id, body) =>
             api<AiModelsOverviewDto>(`${path}/${id}/${enabled.path}`, {

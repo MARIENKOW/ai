@@ -1,3 +1,4 @@
+import type { TaskType } from "@myorg/shared/dto";
 import { Pagination } from "./pagination";
 
 /**
@@ -102,6 +103,10 @@ export type TaskParams = Pagination & {
         | "FAILED"
         | "CANCELLED"
         | "INTERRUPTED";
+    /** Узкие выборки для страниц персоны (не для URL страницы «Задачи») */
+    personaId?: string;
+    type?: TaskType;
+    limit?: number;
 };
 export const defaultTaskParams: TaskParams = {
     page: 1,

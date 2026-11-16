@@ -31,7 +31,7 @@ import {
 export class TaskRunner extends WorkerHost {
     private readonly logger = new Logger(TaskRunner.name);
     /** Выполняющиеся в этом процессе задачи — для мгновенной отмены */
-    private readonly running = new Map<string, AbortController>();
+    private readonly running = new Map<string, RunningTask>();
 
     constructor(
         private prisma: PrismaService,
@@ -43,7 +43,20 @@ export class TaskRunner extends WorkerHost {
 
     /** Отмена задачи, если она выполняется в этом процессе (иначе её заметит пульс) */
     abortLocal(taskId: string): void {
-        this.running.get(taskId)?.abort();
+        this.running.get(taskId)?.controller.abort();
+    }
+
+    /** «Убрать элемент пакета», если задача выполняется в этом процессе (иначе — через пульс) */
+    skipLocal(taskId: string, index: number): void {
+        this.running.get(taskId)?.skip(index);
+    }
+
+    /**
+     * «Проверить сейчас»: внеочередная проверка того, чего ждёт задача (ComfyUI).
+     * true/false — ответ проверки; null — задача сейчас ничего не ждёт или идёт не в этом процессе.
+     */
+    probeLocal(taskId: string): Promise<boolean | null> {
+        return this.running.get(taskId)?.probe() ?? Promise.resolve(null);
     }
 
     async process(job: TaskJob): Promise<void> {
@@ -100,7 +113,8 @@ export class TaskRunner extends WorkerHost {
         this.logger.log(`Task started [${task.type} ${taskId}]`);
 
         const controller = new AbortController();
-        this.running.set(taskId, controller);
+        const local = new RunningTask(controller, task.skipItems);
+        this.running.set(taskId, local);
         const reporter = this.progressReporter(taskId);
 
         // Пульс: «я жива» + проверка отмены, запрошенной из другого процесса
@@ -109,9 +123,14 @@ export class TaskRunner extends WorkerHost {
                 .update({
                     where: { id: taskId },
                     data: { heartbeatAt: new Date() },
-                    select: { cancelRequested: true },
+                    select: { cancelRequested: true, skipItems: true },
                 })
-                .then((t) => t.cancelRequested && controller.abort())
+                .then((t) => {
+                    t.skipItems.forEach((i) => local.skip(i));
+                    if (t.cancelRequested) controller.abort();
+                    // Браузер видит пульс: пропал — значит, процесс умер (показываем «продолжу через…»)
+                    this.events.publish(taskId);
+                })
                 .catch((e) =>
                     this.logger.warn(`Heartbeat failed [${taskId}]`, e),
                 );
@@ -125,6 +144,12 @@ export class TaskRunner extends WorkerHost {
                 params: parsed.data,
                 signal: controller.signal,
                 progress: reporter.report,
+                saveResult: (result) => this.saveResult(taskId, result),
+                isSkipped: (index) => local.skipped.has(index),
+                onSkip: (listener) => local.subscribe(listener),
+                onProbe: (listener) => local.subscribeProbe(listener),
+                previousResult: task.result ?? null,
+                resumed: task.attempts > 0,
             });
             await reporter.flush();
             await this.finish(
@@ -198,6 +223,15 @@ export class TaskRunner extends WorkerHost {
         });
         this.events.publish(taskId);
         this.logger.log(`Task ${data.status.toLowerCase()} [${taskId}]`);
+    }
+
+    /** Промежуточный результат — сразу в БД и в браузер */
+    private async saveResult(taskId: string, result: object): Promise<void> {
+        await this.prisma.task.updateMany({
+            where: { id: taskId, status: "RUNNING" },
+            data: { result },
+        });
+        this.events.publish(taskId);
     }
 
     /** Прогресс в БД — не чаще раза в TASK_PROGRESS_THROTTLE_MS; смена этапа — сразу */
@@ -275,5 +309,44 @@ export class TaskRunner extends WorkerHost {
     onError(error: Error) {
         if (isRedisConnectionError(error)) return;
         this.logger.error("Worker error", error.stack);
+    }
+}
+
+/** Выполняющаяся в этом процессе задача: отмена, «убранные» элементы пакета, «Проверить сейчас» */
+class RunningTask {
+    readonly skipped: Set<number>;
+    private readonly listeners = new Set<(index: number) => void>();
+    private readonly probes = new Set<() => Promise<boolean>>();
+
+    constructor(
+        readonly controller: AbortController,
+        skipped: number[],
+    ) {
+        this.skipped = new Set(skipped);
+    }
+
+    skip(index: number): void {
+        if (this.skipped.has(index)) return;
+        this.skipped.add(index);
+        this.listeners.forEach((l) => l(index));
+    }
+
+    subscribe(listener: (index: number) => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    /** Ответ хотя бы одной проверки «жив»; никто не ждёт — null */
+    async probe(): Promise<boolean | null> {
+        if (this.probes.size === 0) return null;
+        const answers = await Promise.all(
+            [...this.probes].map((p) => p().catch(() => false)),
+        );
+        return answers.some(Boolean);
+    }
+
+    subscribeProbe(listener: () => Promise<boolean>): () => void {
+        this.probes.add(listener);
+        return () => this.probes.delete(listener);
     }
 }

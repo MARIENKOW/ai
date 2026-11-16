@@ -28,6 +28,17 @@ interface UploadTriggerProps {
     waiting: number;
     avgProgress: number;
     triggerLabel: string;
+    /**
+     * Свои тексты и цвет — для других очередей с тем же видом (генерация фото).
+     * Без них — тексты загрузки, цвет по счётчикам.
+     */
+    summary?: {
+        title: string;
+        subtitle: string;
+        tone: "info" | "success" | "error" | "warning";
+        busy: boolean;
+    };
+    tooltip?: string;
 }
 
 export function UploadTrigger({
@@ -39,19 +50,22 @@ export function UploadTrigger({
     waiting,
     avgProgress,
     triggerLabel,
+    summary,
+    tooltip,
 }: UploadTriggerProps) {
     const theme = useTheme();
     const vars = theme.vars!;
     const t = useTranslations();
 
-    const busy = activeCount > 0 || waiting > 0;
+    const busy = summary?.busy ?? (activeCount > 0 || waiting > 0);
     const allDone = total > 0 && done === total && errors === 0;
     const hasError = errors > 0 && !busy;
-    const tone = allDone ? "success" : hasError ? "error" : "info";
+    const tone =
+        summary?.tone ?? (allDone ? "success" : hasError ? "error" : "info");
     const c = theme.palette[tone];
     const channel = vars.palette[tone].mainChannel;
 
-    if (total === 0) {
+    if (total === 0 && !summary) {
         return (
             <StyledButton
                 variant="contained"
@@ -65,7 +79,10 @@ export function UploadTrigger({
     }
 
     return (
-        <StyledTooltip title={t("uploader.openQueue")} placement="bottom">
+        <StyledTooltip
+            title={tooltip ?? t("uploader.openQueue")}
+            placement="bottom"
+        >
             <StyledPaper
                 variant="outlined"
                 onClick={onClick}
@@ -101,12 +118,14 @@ export function UploadTrigger({
                 >
                     {busy ? (
                         <CircularProgress size={14} sx={{ color: c.main }} />
-                    ) : allDone ? (
+                    ) : tone === "success" ? (
                         <CheckCircleIcon
                             sx={{ fontSize: 16, color: "success.main" }}
                         />
                     ) : (
-                        <ErrorIcon sx={{ fontSize: 16, color: "error.main" }} />
+                        <ErrorIcon
+                            sx={{ fontSize: 16, color: `${tone}.main` }}
+                        />
                     )}
                 </Box>
                 <Box sx={{ minWidth: 0 }}>
@@ -118,18 +137,20 @@ export function UploadTrigger({
                         lineHeight={1.3}
                         noWrap
                     >
-                        {busy
-                            ? t("uploader.summaryUploading", {
-                                  active: activeCount,
-                                  total,
-                              })
-                            : allDone
-                              ? t("uploader.summaryDone", { done })
-                              : t("uploader.summaryPartial", {
-                                    done,
+                        {summary
+                            ? summary.title
+                            : busy
+                              ? t("uploader.summaryUploading", {
+                                    active: activeCount,
                                     total,
-                                    errors,
-                                })}
+                                })
+                              : allDone
+                                ? t("uploader.summaryDone", { done })
+                                : t("uploader.summaryPartial", {
+                                      done,
+                                      total,
+                                      errors,
+                                  })}
                     </StyledTypography>
                     <StyledTypography
                         variant="caption"
@@ -138,12 +159,14 @@ export function UploadTrigger({
                         lineHeight={1.3}
                         noWrap
                     >
-                        {busy
-                            ? t("uploader.summaryProgress", {
-                                  progress: avgProgress,
-                                  waiting,
-                              })
-                            : t("uploader.summaryOpenHint")}
+                        {summary
+                            ? summary.subtitle
+                            : busy
+                              ? t("uploader.summaryProgress", {
+                                    progress: avgProgress,
+                                    waiting,
+                                })
+                              : t("uploader.summaryOpenHint")}
                     </StyledTypography>
                 </Box>
                 {busy && (

@@ -2,10 +2,12 @@ import {
     DatasetImageDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
+    TaskDto,
 } from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
     CreatePersonaDatasetDtoOutput,
+    GenerateDatasetImagesDtoOutput,
     UpdateDatasetImageDtoOutput,
     UpdatePersonaDatasetDtoOutput,
 } from "@myorg/shared/form";
@@ -37,6 +39,12 @@ export default class DatasetService {
         body: UpdatePersonaDatasetDtoOutput,
     ) => FetchCustomReturn<PersonaDatasetDto>;
     delete: (personaId: string, id: string) => FetchCustomReturn<void>;
+    /** «Сгенерировать» в набор — возвращает задачу */
+    generate: (
+        personaId: string,
+        id: string,
+        body: GenerateDatasetImagesDtoOutput,
+    ) => FetchCustomReturn<TaskDto>;
     updateImage: (
         personaId: string,
         id: string,
@@ -85,6 +93,13 @@ export default class DatasetService {
 
         this.delete = (personaId, id) =>
             api<void>(`${base(personaId)}/${id}`, { method: "DELETE" });
+
+        this.generate = (personaId, id, body) =>
+            api<TaskDto>(`${base(personaId)}/${id}/${datasets.generate.path}`, {
+                method: "POST",
+                body: JSON.stringify(body),
+                headers: JSON_HEADERS,
+            });
 
         this.updateImage = (personaId, id, imageId, body) =>
             api<DatasetImageDto>(

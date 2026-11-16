@@ -4,17 +4,25 @@ import {
     NotFoundException,
 } from "@nestjs/common";
 import { env } from "@/config";
+import { ComfyUiService } from "@/infrastructure/comfyui/comfyui.service";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { mapAiModel } from "@/modules/ai-models/ai-models.mapper";
 import { AI_MODELS, getModel } from "@/modules/ai-models/registry";
 import { ModelDefinition } from "@/modules/ai-models/registry/types";
+import { serializeTaskError } from "@/modules/task/task.error";
 import {
     AI_CAPABILITIES,
     AiCapability,
+    AiEngineStatusDto,
     AiModelsOverviewDto,
 } from "@myorg/shared/dto";
 
 type Defaults = Partial<Record<AiCapability, string>>;
+
+const toGb = (bytes?: number): number | null =>
+    typeof bytes === "number" && bytes > 0
+        ? Math.round((bytes / 1024 ** 3) * 10) / 10
+        : null;
 
 const CAPABILITIES = new Set<string>(AI_CAPABILITIES);
 
@@ -22,7 +30,46 @@ const CAPABILITIES = new Set<string>(AI_CAPABILITIES);
 export class AiModelsService {
     private readonly profile = env.COMPUTE_PROFILE;
 
-    constructor(private prisma: PrismaService) {}
+    constructor(
+        private prisma: PrismaService,
+        private comfy: ComfyUiService,
+    ) {}
+
+    /** Отвечает ли ComfyUI: версия, устройство, память, очередь — для SUPERADMIN */
+    async engineStatus(): Promise<AiEngineStatusDto> {
+        const base = {
+            name: "comfyui" as const,
+            url: this.comfy.baseUrl,
+            checkedAt: new Date().toISOString(),
+        };
+        try {
+            const { stats, queue } = await this.comfy.ping();
+            const device = stats.devices?.[0];
+            return {
+                ...base,
+                online: true,
+                version: stats.system?.comfyui_version ?? null,
+                device: device?.type ?? null,
+                vramTotalGb: toGb(device?.vram_total),
+                vramFreeGb: toGb(device?.vram_free),
+                queueRunning: queue.queue_running?.length ?? 0,
+                queuePending: queue.queue_pending?.length ?? 0,
+                errorData: null,
+            };
+        } catch (error) {
+            return {
+                ...base,
+                online: false,
+                version: null,
+                device: null,
+                vramTotalGb: null,
+                vramFreeGb: null,
+                queueRunning: 0,
+                queuePending: 0,
+                errorData: serializeTaskError(error),
+            };
+        }
+    }
 
     /** Все модели реестра с настройками — для SUPERADMIN */
     async getAll(): Promise<AiModelsOverviewDto> {
@@ -134,6 +181,17 @@ export class AiModelsService {
             where: { modelId },
         });
         return setting?.enabled ?? false;
+    }
+
+    /** Модель «по умолчанию» для умения, если она сейчас доступна; иначе null */
+    async defaultFor(capability: AiCapability): Promise<string | null> {
+        const row = await this.prisma.aiModelDefault.findUnique({
+            where: { capability },
+        });
+        if (!row) return null;
+        return (await this.isAvailable(row.modelId, [capability]))
+            ? row.modelId
+            : null;
     }
 
     /** Название и доступность сразу для нескольких моделей — одним запросом к БД */

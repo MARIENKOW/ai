@@ -9,6 +9,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddPhotoAlternateOutlinedIcon from "@mui/icons-material/AddPhotoAlternateOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { useTranslations } from "next-intl";
 import { PersonaDatasetDto } from "@myorg/shared/dto";
 import LoadingElement from "@/components/feedback/LoadingElement";
@@ -26,6 +27,15 @@ import { DatasetImageGrid } from "@/components/persona/photos/DatasetImageGrid";
 import { DatasetImageViewer } from "@/components/persona/photos/DatasetImageViewer";
 import { DatasetSelectionBar } from "@/components/persona/photos/DatasetSelectionBar";
 import { DatasetTips } from "@/components/persona/photos/DatasetTips";
+import { DatasetGenerateDialog } from "@/components/persona/photos/DatasetGenerateDialog";
+import { DatasetGenerations } from "@/components/persona/photos/DatasetGenerations";
+import {
+    PendingTile,
+    PendingTileState,
+} from "@/components/persona/photos/PendingTile";
+import { useDatasetGenerations } from "@/components/persona/photos/useDatasetGenerations";
+import { StyledChip } from "@/components/ui/StyledChip";
+import { useSkipTaskItem } from "@/hooks/tanstack/useTasks";
 import { MoveToMenu } from "@/components/persona/photos/MoveToMenu";
 import { useDatasetName } from "@/components/persona/photos/useDatasetName";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -36,6 +46,9 @@ import {
     useDeleteDatasetImages,
     useMoveDatasetImages,
 } from "@/hooks/tanstack/useDatasetMutations";
+
+const IMAGE_FILTERS = ["all", "uploaded", "generated"] as const;
+type ImageFilter = (typeof IMAGE_FILTERS)[number];
 
 interface Props {
     personaId: string;
@@ -70,6 +83,8 @@ export function DatasetPanel({
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [viewer, setViewer] = useState<number | null>(null);
     const [editOpen, setEditOpen] = useState(false);
+    const [generateOpen, setGenerateOpen] = useState(false);
+    const reserveSet = datasets.find((d) => d.kind === "RESERVE");
 
     const handleEdit = () => {
         setAnchor(null);
@@ -104,7 +119,72 @@ export function DatasetPanel({
             { onSuccess: onClearSelection },
         );
 
-    const images = data?.images ?? [];
+    const allImages = data?.images ?? [];
+    const generations = useDatasetGenerations(personaId, summary.id, allImages);
+    const skipItem = useSkipTaskItem();
+    const generatedCount = allImages.filter(
+        (i) => i.source === "GENERATED",
+    ).length;
+    // Фильтр: при «Все» — обычная сетка с перетаскиванием для порядка
+    const [filter, setFilter] = useState<ImageFilter>("all");
+    const images =
+        filter === "all"
+            ? allImages
+            : allImages.filter((i) =>
+                  filter === "generated"
+                      ? i.source === "GENERATED"
+                      : i.source !== "GENERATED",
+              );
+    const showFilter = generatedCount > 0;
+    const generating = generations.some((g) => g.active);
+
+    // Из шторки «Генерация»: открыть готовое фото (сбросив фильтр, если оно скрыто)
+    const openImage = (imageId: string) => {
+        const index = images.findIndex((i) => i.id === imageId);
+        if (index >= 0) return setViewer(index);
+        const all = allImages.findIndex((i) => i.id === imageId);
+        if (all >= 0) {
+            setFilter("all");
+            setViewer(all);
+        }
+    };
+
+    const pendingTiles =
+        filter === "uploaded"
+            ? null
+            : generations.flatMap((g) =>
+                  g.items
+                      .filter(
+                          (item) =>
+                              item.state === "queued" ||
+                              item.state === "running" ||
+                              item.state === "saving",
+                      )
+                      .map((item) => (
+                          <PendingTile
+                              key={`${item.taskId}:${item.index}`}
+                              state={item.state as PendingTileState}
+                              progress={item.progress}
+                              step={item.step}
+                              steps={item.steps}
+                              waiting={item.waiting}
+                              removing={
+                                  skipItem.isPending &&
+                                  skipItem.variables?.id === item.taskId &&
+                                  skipItem.variables.index === item.index
+                              }
+                              onRemove={
+                                  g.task.cancelRequested
+                                      ? undefined
+                                      : () =>
+                                            skipItem.mutate({
+                                                id: item.taskId,
+                                                index: item.index,
+                                            })
+                              }
+                          />
+                      )),
+              );
 
     return (
         <Box display="flex" flexDirection="column" gap={2} minWidth={0}>
@@ -128,6 +208,14 @@ export function DatasetPanel({
                     )}
                 </DialogContent>
             </StyledDialog>
+
+            <DatasetGenerateDialog
+                personaId={personaId}
+                open={generateOpen}
+                dataset={data ?? summary}
+                reserve={reserveSet}
+                onClose={() => setGenerateOpen(false)}
+            />
 
             {/* Шапка набора */}
             <Box
@@ -179,6 +267,15 @@ export function DatasetPanel({
                             )
                         )}
                     </Box>
+                    <StyledButton
+                        variant="contained"
+                        size="small"
+                        startIcon={<AutoAwesomeIcon />}
+                        onClick={() => setGenerateOpen(true)}
+                        sx={{ flexShrink: 0 }}
+                    >
+                        {t("pages.admin.personas.photos.generate.button")}
+                    </StyledButton>
                     {/* «Запас» нельзя переименовать или удалить */}
                     {!reserve && (
                         <>
@@ -236,7 +333,7 @@ export function DatasetPanel({
                 <ErrorHandlerElement error={error} reset={() => refetch()} />
             ) : !data ? (
                 <LoadingElement />
-            ) : images.length === 0 ? (
+            ) : allImages.length === 0 && !generating ? (
                 <Box display="flex" flexDirection="column" gap={2}>
                     <Box textAlign="center" py={2} color="text.secondary">
                         {reserve ? (
@@ -272,6 +369,10 @@ export function DatasetPanel({
                         datasetId={summary.id}
                         large
                     />
+                    <DatasetGenerations
+                        generations={generations}
+                        onOpenImage={openImage}
+                    />
                     {!reserve && <DatasetTips defaultOpen />}
                 </Box>
             ) : (
@@ -280,12 +381,61 @@ export function DatasetPanel({
                         personaId={personaId}
                         datasetId={summary.id}
                     />
+                    <DatasetGenerations
+                        generations={generations}
+                        onOpenImage={openImage}
+                    />
                     {!reserve && <DatasetTips />}
-                    <StyledTypography variant="caption" color="text.disabled">
-                        {t("pages.admin.personas.photos.drag")}
-                    </StyledTypography>
+                    <Box
+                        display="flex"
+                        alignItems="center"
+                        gap={1}
+                        flexWrap="wrap"
+                    >
+                        {showFilter &&
+                            IMAGE_FILTERS.map((f) => (
+                                <StyledChip
+                                    key={f}
+                                    size="small"
+                                    clickable
+                                    label={t(
+                                        `pages.admin.personas.photos.filter.${f}`,
+                                        {
+                                            count:
+                                                f === "all"
+                                                    ? allImages.length
+                                                    : f === "generated"
+                                                      ? generatedCount
+                                                      : allImages.length -
+                                                        generatedCount,
+                                        },
+                                    )}
+                                    color={filter === f ? "primary" : "default"}
+                                    variant={
+                                        filter === f ? "filled" : "outlined"
+                                    }
+                                    onClick={() => {
+                                        setFilter(f);
+                                        setViewer(null);
+                                    }}
+                                />
+                            ))}
+                        <StyledTypography
+                            variant="caption"
+                            color="text.disabled"
+                            ml={showFilter ? "auto" : 0}
+                        >
+                            {t(
+                                filter === "all"
+                                    ? "pages.admin.personas.photos.drag"
+                                    : "pages.admin.personas.photos.filter.dragHint",
+                            )}
+                        </StyledTypography>
+                    </Box>
                     <DatasetImageGrid
                         images={images}
+                        pending={pendingTiles}
+                        sortable={filter === "all"}
                         selected={selected}
                         onToggle={onToggle}
                         onOpen={setViewer}

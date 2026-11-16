@@ -15,6 +15,7 @@ import AuthAdminService from "@/services/auth/admin/auth.admin.service";
 import { $apiClient } from "@/utils/api/fetch.client";
 import { API_CLIENT_BASE_URL } from "@/utils/api/urls.client";
 import { taskError, taskTypeName } from "@/components/task/taskText";
+import { personaTabHref } from "@/components/persona/PersonaTabs";
 
 const { refresh } = new AuthAdminService($apiClient);
 
@@ -52,6 +53,8 @@ export function TaskEventsProvider({
 
     // Последний известный статус задач — чтобы заметить переход «в работе» → «готово»
     const statuses = useRef(new Map<string, TaskStatus>());
+    /** Сколько готовых фото уже видели у задач генерации — чтобы обновлять набор по мере готовности */
+    const generated = useRef(new Map<string, number>());
     // Колбэки — через ref, чтобы не переподключаться при каждом рендере
     const handlers = useRef({
         t,
@@ -94,22 +97,49 @@ export function TaskEventsProvider({
 
         const notify = (task: TaskDto) => {
             const { t, router } = handlers.current;
-            const title = t(
-                `tasks.notify.${task.status as "SUCCEEDED" | "FAILED" | "INTERRUPTED"}`,
-                {
-                    type: taskTypeName(t, task),
-                },
-            );
-            const action = {
-                label: t("tasks.notify.open"),
-                onClick: () => router.push(FULL_PATH_ROUTE.admin.tasks.path),
-            };
+            const ok = task.status === "SUCCEEDED";
+            const datasetId = (task.params as { datasetId?: unknown })
+                .datasetId;
+            const generation =
+                task.type === "GENERATE_DATASET_IMAGES" &&
+                !!task.persona &&
+                typeof datasetId === "string";
+            const made = Array.isArray(task.result?.imageIds)
+                ? task.result.imageIds.length
+                : 0;
+
+            const title = [
+                t(
+                    `tasks.notify.${task.status as "SUCCEEDED" | "FAILED" | "INTERRUPTED"}`,
+                    { type: taskTypeName(t, task) },
+                ),
+                generation && made > 0
+                    ? t("tasks.notify.generated", { count: made })
+                    : null,
+            ]
+                .filter(Boolean)
+                .join(" · ");
+            // Что случилось — сразу в уведомлении; кому — персона
+            const description = [taskError(t, task), task.persona?.name]
+                .filter(Boolean)
+                .join(" · ");
+
+            // Генерация в набор — в сам набор: ошибка — сразу открытая шторка с ней, готово — набор.
+            // Остальное — страница «Задачи»
+            const href = generation
+                ? `${personaTabHref(task.persona!.id, "photos")}?set=${String(datasetId)}${ok ? "" : "&generation=open"}`
+                : FULL_PATH_ROUTE.admin.tasks.path;
             const options = {
                 position: "bottom-right" as const,
-                description: taskError(t, task) ?? task.persona?.name,
-                action,
+                description: description || undefined,
+                action: {
+                    label: generation
+                        ? t(ok ? "tasks.notify.show" : "tasks.notify.details")
+                        : t("tasks.notify.open"),
+                    onClick: () => router.push(href),
+                },
             };
-            if (task.status === "SUCCEEDED") toast.success(title, options);
+            if (ok) toast.success(title, options);
             else toast.error(title, options);
         };
 
@@ -127,6 +157,19 @@ export function TaskEventsProvider({
             const { known } = upsert(task);
             if (!known || prev !== task.status) syncListsSoon();
             if (prev !== task.status) syncCount();
+
+            // Генерация в набор: готовое фото — сразу в сетку, не дожидаясь конца задачи
+            if (task.type === "GENERATE_DATASET_IMAGES" && task.persona) {
+                const ready = Array.isArray(task.result?.imageIds)
+                    ? task.result.imageIds.length
+                    : 0;
+                if (ready !== (generated.current.get(task.id) ?? 0)) {
+                    generated.current.set(task.id, ready);
+                    queryClient.invalidateQueries({
+                        queryKey: datasetKeys.all(task.persona.id),
+                    });
+                }
+            }
 
             const finished = !isActiveTask(task);
             if (

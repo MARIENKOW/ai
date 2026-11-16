@@ -39,14 +39,21 @@ import {
     TASK_STATUSES,
     TASK_TYPES,
     TaskDto,
+    TaskProbeDto,
     TaskStatus,
     TaskType,
 } from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
-import { DemoTaskParams, DemoTaskParamsSchema } from "@myorg/shared/form";
+import {
+    DemoTaskParams,
+    DemoTaskParamsSchema,
+    SkipTaskItemDtoOutput,
+    SkipTaskItemSchema,
+} from "@myorg/shared/form";
 
 const { path } = FULL_PATH_ENDPOINT.tasks;
-const { activeCount, events, cancel, retry, demo } = ENDPOINT.tasks;
+const { activeCount, events, cancel, retry, demo, skip, check, probe } =
+    ENDPOINT.tasks;
 
 const STATUS_FILTER = Object.fromEntries(
     [...TASK_STATUSES, "active"].map((s) => [s, s]),
@@ -143,6 +150,35 @@ export class TaskController {
         @Param("id", ParseUUIDPipe) id: string,
     ): Promise<TaskDto> {
         return this.service.cancel(actor, id);
+    }
+
+    /** «Проверить сейчас»: процесс задачи пропал — продолжить немедленно */
+    @Post(`:id/${check.path}`)
+    check(
+        @CurrentActor() actor: AdminActor,
+        @Param("id", ParseUUIDPipe) id: string,
+    ): Promise<TaskDto> {
+        return this.service.check(actor, id);
+    }
+
+    /** «Проверить сейчас», пока задача ждёт ComfyUI (попытки переподключения) */
+    @Post(`:id/${probe.path}`)
+    probe(
+        @CurrentActor() actor: AdminActor,
+        @Param("id", ParseUUIDPipe) id: string,
+    ): Promise<TaskProbeDto> {
+        return this.service.probe(actor, id);
+    }
+
+    /** Убрать один элемент пакета (крестик на плитке «Сгенерировать») */
+    @Post(`:id/${skip.path}`)
+    skip(
+        @CurrentActor() actor: AdminActor,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(SkipTaskItemSchema))
+        body: SkipTaskItemDtoOutput,
+    ): Promise<TaskDto> {
+        return this.service.skip(actor, id, body.index);
     }
 
     @Post(`:id/${retry.path}`)

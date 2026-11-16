@@ -40,6 +40,19 @@ export function useActiveTasks() {
     return useTasks({ page: 1, status: "active" });
 }
 
+const PERSONA_GENERATIONS_LIMIT = 50;
+
+/** Генерации по персоне (активные и недавние) — для плашки и шторки «Генерация» в наборе */
+export function usePersonaGenerations(personaId: string) {
+    return useTasks({
+        page: 1,
+        status: "all",
+        personaId,
+        type: "GENERATE_DATASET_IMAGES",
+        limit: PERSONA_GENERATIONS_LIMIT,
+    });
+}
+
 type TaskList = PagedResult<TaskDto> | undefined;
 
 /**
@@ -97,6 +110,45 @@ export function useCancelTask() {
             syncLists();
             syncCount();
         },
+    });
+}
+
+/** Крестик на плитке генерации: это фото не делать (или прервать, если уже идёт) */
+export function useSkipTaskItem() {
+    const t = useTranslations();
+    const { upsert } = useTaskCache();
+
+    return useMutation({
+        mutationFn: ({ id, index }: { id: string; index: number }) =>
+            service.skip(id, index).then((r) => r.data),
+        onSuccess: (task) => upsert(task),
+        onError: (error) => errorHandler({ error, t }),
+    });
+}
+
+/** «Проверить сейчас»: процесс задачи пропал (перезапуск сервера) — продолжить немедленно */
+export function useCheckTask() {
+    const t = useTranslations();
+    const { upsert, syncLists } = useTaskCache();
+
+    return useMutation({
+        mutationFn: (id: string) => service.check(id).then((r) => r.data),
+        onSuccess: (task) => upsert(task),
+        onError: (error) => errorHandler({ error, t }),
+        onSettled: () => syncLists(),
+    });
+}
+
+/**
+ * «Проверить сейчас», пока генерация ждёт ComfyUI: внеочередная проверка,
+ * таймер и счётчик попыток не меняются. Ответ — жив ли ComfyUI (null — уже не ждёт).
+ */
+export function useProbeTask() {
+    const t = useTranslations();
+
+    return useMutation({
+        mutationFn: (id: string) => service.probe(id).then((r) => r.data),
+        onError: (error) => errorHandler({ error, t }),
     });
 }
 

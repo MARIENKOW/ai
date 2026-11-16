@@ -28,15 +28,23 @@ import {
     TaskWithRelations,
 } from "@/modules/task/task.mapper";
 import { TaskRunner } from "@/modules/task/task.runner";
-import { TaskJobData } from "@/modules/task/task.types";
+import { TaskWatchdog } from "@/modules/task/task.watchdog";
+import { TaskError, TaskHandler, TaskJobData } from "@/modules/task/task.types";
+import { ValidationException } from "@/common/exception/validation.exception";
+import { I18nService } from "nestjs-i18n";
+import { MessageStructure } from "@myorg/shared/i18n";
 import {
     ACTIVE_TASK_STATUSES,
     PagedResult,
     RETRYABLE_TASK_STATUSES,
     TaskDto,
+    TaskProbeDto,
     TaskStatus,
     TaskType,
 } from "@myorg/shared/dto";
+
+/** Задачи-пакеты, где можно убрать отдельный элемент */
+const SKIPPABLE_TYPES = new Set<TaskType>(["GENERATE_DATASET_IMAGES"]);
 
 export interface TaskListQuery {
     page: number;
@@ -58,6 +66,8 @@ export class TaskService implements OnModuleInit {
         private registry: TaskHandlerRegistry,
         private events: TaskEventsService,
         private runner: TaskRunner,
+        private watchdog: TaskWatchdog,
+        private i18n: I18nService<MessageStructure>,
         @InjectQueue(QUEUE.TASKS) private readonly queue: Queue<TaskJobData>,
     ) {}
 
@@ -88,6 +98,7 @@ export class TaskService implements OnModuleInit {
         if (!parsed.success)
             throw new BadRequestException(TASK_ERROR.INVALID_PARAMS);
         if (personaId) await assertPersonaAccess(this.prisma, actor, personaId);
+        await this.assertCanStart(handler, parsed.data);
 
         const task = await this.prisma.task.create({
             data: {
@@ -104,6 +115,29 @@ export class TaskService implements OnModuleInit {
         this.events.publish(task.id);
         await this.enqueue(task.id);
         return this.get(actor, task.id);
+    }
+
+    /**
+     * Проверка обработчика «можно ли запускать» (ComfyUI отвечает и т.п.). Нельзя — ошибка
+     * с переводом: в форме — над кнопкой, у «Повторить» / «Доделать» — уведомлением. Задача не создаётся.
+     */
+    private async assertCanStart(
+        handler: TaskHandler,
+        params: unknown,
+    ): Promise<void> {
+        try {
+            await handler.assertCanStart?.(params);
+        } catch (error) {
+            if (!(error instanceof TaskError)) throw error;
+            throw new ValidationException<Record<string, unknown>>({
+                root: [
+                    {
+                        message: this.i18n.t(error.key as never),
+                        type: "error",
+                    },
+                ],
+            });
+        }
     }
 
     /** Поставить в BullMQ (jobId = id задачи — повторная постановка не дублирует) */
@@ -215,16 +249,94 @@ export class TaskService implements OnModuleInit {
         return this.get(actor, id);
     }
 
+    /**
+     * Убрать один элемент пакета: ещё не начатый — пропустится, идущий — прервётся,
+     * остальные продолжатся. Только для задач-пакетов (генерация фото).
+     */
+    async skip(actor: AdminActor, id: string, index: number): Promise<TaskDto> {
+        const task = await this.find(actor, id);
+        if (!SKIPPABLE_TYPES.has(task.type)) {
+            throw new BadRequestException("tasks.error.notSkippable");
+        }
+        if (!ACTIVE_TASK_STATUSES.includes(task.status)) {
+            throw new BadRequestException("tasks.error.notActive");
+        }
+        if (!task.skipItems.includes(index)) {
+            await this.prisma.task.updateMany({
+                where: { id, status: { in: [...ACTIVE_TASK_STATUSES] } },
+                data: { skipItems: { push: index } },
+            });
+            this.runner.skipLocal(id, index);
+            this.events.publish(id);
+        }
+        // Убрали всё, что ещё не готово — делать нечего: отменяем задачу сразу
+        // (иначе ждущая в очереди так и висела бы до своей очереди)
+        // (только ждущую: идущая закончит сама — иначе гонка «отменить» с её завершением)
+        if (task.status === "QUEUED" && this.nothingLeft(task, index)) {
+            return this.cancel(actor, id);
+        }
+        return this.get(actor, id);
+    }
+
+    /** Все элементы пакета либо готовы, либо убраны (с учётом только что убранного) */
+    private nothingLeft(task: TaskWithRelations, index: number): boolean {
+        const count = Number((task.params as { count?: unknown }).count);
+        if (!Number.isInteger(count) || count <= 0) return false;
+        const done = Object.keys(
+            ((task.result as { items?: Record<string, string> } | null)
+                ?.items ?? {}) as object,
+        ).map(Number);
+        const closed = new Set([...task.skipItems, index, ...done]);
+        for (let i = 0; i < count; i++) if (!closed.has(i)) return false;
+        return true;
+    }
+
+    /**
+     * «Проверить сейчас»: если процесс, выполнявший задачу, пропал (нет пульса) — продолжить
+     * немедленно, не дожидаясь сторожа. Задача жива — просто вернуть как есть.
+     */
+    async check(actor: AdminActor, id: string): Promise<TaskDto> {
+        await this.find(actor, id);
+        await this.watchdog.checkNow(id);
+        return this.get(actor, id);
+    }
+
+    /**
+     * «Проверить сейчас», пока задача ждёт ComfyUI: внеочередная проверка, не сбивает
+     * таймер попыток и не тратит попытку. Отвечает — задача сразу продолжает.
+     */
+    async probe(actor: AdminActor, id: string): Promise<TaskProbeDto> {
+        const task = await this.find(actor, id);
+        if (task.status !== "RUNNING") return { online: null };
+        return { online: await this.runner.probeLocal(id) };
+    }
+
     /** Новая задача с теми же параметрами; исходная остаётся в истории */
     async retry(actor: AdminActor, id: string): Promise<TaskDto> {
         const task = await this.find(actor, id);
         if (!RETRYABLE_TASK_STATUSES.includes(task.status)) {
             throw new BadRequestException("tasks.error.notRetryable");
         }
+        // Обработчик может повторить только недостающее (например, несделанные фото пакета)
+        const handler = this.registry.get(task.type);
+        let params: unknown = task.params;
+        if (handler?.retryParams) {
+            const parsed = handler.paramsSchema.safeParse(task.params);
+            if (!parsed.success)
+                throw new BadRequestException(TASK_ERROR.INVALID_PARAMS);
+            params = handler.retryParams(
+                parsed.data,
+                task.result,
+                task.skipItems,
+            );
+            if (params === null) {
+                throw new BadRequestException("tasks.error.nothingToRetry");
+            }
+        }
         return this.create(
             actor,
             task.type,
-            task.params,
+            params,
             task.personaId ?? undefined,
             task.id,
         );
@@ -236,6 +348,18 @@ export class TaskService implements OnModuleInit {
     async hasActiveForPersona(personaId: string): Promise<boolean> {
         const count = await this.prisma.task.count({
             where: { personaId, status: { in: [...ACTIVE_TASK_STATUSES] } },
+        });
+        return count > 0;
+    }
+
+    /** Идёт ли генерация в этот набор (нельзя удалять набор и переносить/удалять его фото) */
+    async hasActiveForDataset(datasetId: string): Promise<boolean> {
+        const count = await this.prisma.task.count({
+            where: {
+                type: "GENERATE_DATASET_IMAGES",
+                status: { in: [...ACTIVE_TASK_STATUSES] },
+                params: { path: ["datasetId"], equals: datasetId },
+            },
         });
         return count > 0;
     }

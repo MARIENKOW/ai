@@ -3,7 +3,7 @@ import {
     Injectable,
     NotFoundException,
 } from "@nestjs/common";
-import { FileEntityType, Prisma } from "@/generated/prisma";
+import { Prisma } from "@/generated/prisma";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { ImageService } from "@/infrastructure/file/img/image.service";
 import { ValidationException } from "@/common/exception/validation.exception";
@@ -12,11 +12,11 @@ import {
     assertPersonaAccess,
     personaAccessWhere,
 } from "@/modules/persona/persona.access";
-import {
-    DATASET_ORIGINAL_PROCESSING,
-    DATASET_TRAIN_PROCESSING,
-    DATASET_UPLOAD_FIELD,
-} from "@/modules/persona/dataset/dataset.config";
+import { DATASET_UPLOAD_FIELD } from "@/modules/persona/dataset/dataset.config";
+import { addDatasetImages } from "@/modules/persona/dataset/dataset.storage";
+import { AiModelsService } from "@/modules/ai-models/ai-models.service";
+import { getModel } from "@/modules/ai-models/registry";
+import { TaskService } from "@/modules/task/task.service";
 import {
     datasetImageInclude,
     datasetInclude,
@@ -29,10 +29,12 @@ import {
     DatasetImageDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
+    TaskDto,
 } from "@myorg/shared/dto";
 import {
     CreatePersonaDatasetDtoOutput,
     DATASET_MAX_IMAGES,
+    GenerateDatasetImagesDtoOutput,
     MoveDatasetImagesDtoOutput,
     UpdateDatasetImageDtoOutput,
     UpdatePersonaDatasetDtoOutput,
@@ -43,6 +45,8 @@ export class DatasetService {
     constructor(
         private prisma: PrismaService,
         private image: ImageService,
+        private aiModels: AiModelsService,
+        private tasks: TaskService,
     ) {}
 
     // ── Наборы ────────────────────────────────────────────────────────────────
@@ -117,6 +121,7 @@ export class DatasetService {
         id: string,
     ): Promise<void> {
         this.assertNotReserve(await this.find(actor, personaId, id));
+        await this.assertNotGenerating(id);
         const { images, imageIds } = await this.collectImages({
             datasetId: id,
         });
@@ -135,11 +140,67 @@ export class DatasetService {
         await this.image.removeFiles(images);
     }
 
+    // ── Генерация ─────────────────────────────────────────────────────────────
+
+    /**
+     * «Сгенерировать» в набор: проверяет набор, место и модель, ставит задачу.
+     * Фото добавляет обработчик задачи (generate-dataset-images.handler.ts) по мере готовности.
+     */
+    async generate(
+        actor: AdminActor,
+        personaId: string,
+        id: string,
+        body: GenerateDatasetImagesDtoOutput,
+    ): Promise<TaskDto> {
+        const source = await this.find(actor, personaId, id);
+        const targetId = body.datasetId ?? id;
+        const target =
+            targetId === id
+                ? source
+                : await this.find(actor, personaId, targetId);
+        if (target._count.images + body.count > DATASET_MAX_IMAGES) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { count: ["form.dataset.full"] },
+            });
+        }
+
+        const modelId = await this.pickGenerationModel(body.modelId);
+        if (!modelId) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { modelId: ["form.generate.noModel"] },
+            });
+        }
+
+        // ComfyUI закрыт — TaskService.create скажет сразу (assertCanStart обработчика)
+        return this.tasks.create(
+            actor,
+            "GENERATE_DATASET_IMAGES",
+            { ...body, datasetId: targetId, modelId },
+            personaId,
+        );
+    }
+
+    /** Выбранная модель, иначе «по умолчанию», иначе первая подходящая; только подключённые к ComfyUI */
+    private async pickGenerationModel(
+        requested?: string,
+    ): Promise<string | null> {
+        const usable = async (modelId?: string | null) =>
+            !!modelId &&
+            !!getModel(modelId)?.workflow &&
+            (await this.aiModels.isAvailable(modelId, ["TEXT_TO_IMAGE"]));
+
+        if (requested) return (await usable(requested)) ? requested : null;
+        const preferred = await this.aiModels.defaultFor("TEXT_TO_IMAGE");
+        if (await usable(preferred)) return preferred;
+        const { models } = await this.aiModels.getAvailable("TEXT_TO_IMAGE");
+        return models.find((m) => getModel(m.id)?.workflow)?.id ?? null;
+    }
+
     // ── Фото ──────────────────────────────────────────────────────────────────
 
     /**
-     * Загрузка фото: оригиналы → копии для обучения → записи набора.
-     * Каждый шаг при ошибке откатывает предыдущие (файлы и записи картинок).
+     * Загрузка фото вручную: в конец набора (оригиналы, копии для обучения, записи —
+     * с откатом при ошибке, см. addDatasetImages).
      */
     async uploadImages(
         actor: AdminActor,
@@ -154,54 +215,13 @@ export class DatasetService {
             });
         }
 
-        const originals = await this.image.uploadMany(
+        const created = await addDatasetImages(
+            this.prisma,
+            this.image,
+            id,
             files,
-            FileEntityType.DATASET_ORIGINAL,
-            DATASET_ORIGINAL_PROCESSING,
         );
-
-        let trains: typeof originals;
-        try {
-            trains = await this.image.uploadMany(
-                files,
-                FileEntityType.DATASET_TRAIN,
-                DATASET_TRAIN_PROCESSING,
-            );
-        } catch (err) {
-            await this.image.deleteMany(originals.map((o) => o.id));
-            throw err;
-        }
-
-        try {
-            const created = await this.prisma.$transaction(async (tx) => {
-                const last = await tx.datasetImage.aggregate({
-                    where: { datasetId: id },
-                    _max: { position: true },
-                });
-                const start = (last._max.position ?? -1) + 1;
-
-                return Promise.all(
-                    originals.map((original, i) =>
-                        tx.datasetImage.create({
-                            data: {
-                                datasetId: id,
-                                originalId: original.id,
-                                trainId: trains[i].id,
-                                position: start + i,
-                            },
-                            include: datasetImageInclude,
-                        }),
-                    ),
-                );
-            });
-            return created.map(mapDatasetImage);
-        } catch (err) {
-            await this.image.deleteMany([
-                ...originals.map((o) => o.id),
-                ...trains.map((t) => t.id),
-            ]);
-            throw err;
-        }
+        return created.map(mapDatasetImage);
     }
 
     async updateImage(
@@ -256,6 +276,7 @@ export class DatasetService {
         ids: string[],
     ): Promise<void> {
         await this.find(actor, personaId, id);
+        await this.assertNotGenerating(id);
         const { images, imageIds, count } = await this.collectImages({
             datasetId: id,
             id: { in: ids },
@@ -289,6 +310,8 @@ export class DatasetService {
             });
         }
         const target = await this.find(actor, personaId, toDatasetId);
+        await this.assertNotGenerating(id);
+        await this.assertNotGenerating(toDatasetId);
         if (target._count.images + ids.length > DATASET_MAX_IMAGES) {
             throw new ValidationException<Record<string, unknown>>({
                 fields: { toDatasetId: ["form.dataset.full"] },
@@ -335,6 +358,13 @@ export class DatasetService {
             // Имя показывает фронт из переводов; в БД — для читаемости
             data: { personaId, kind: "RESERVE", name: "Reserve" },
         });
+    }
+
+    /** Пока в набор идёт генерация, набор и его фото не трогаем (409) */
+    private async assertNotGenerating(datasetId: string): Promise<void> {
+        if (await this.tasks.hasActiveForDataset(datasetId)) {
+            throw new ConflictException("dataset.generating");
+        }
     }
 
     private assertNotReserve(dataset: { kind: string }): void {

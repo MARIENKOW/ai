@@ -10,12 +10,22 @@ import { errorHandler } from "@/helpers/error/error.handler.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 
 const service = new AiModelsService($apiAdminClient);
+const ENGINE_REFETCH_MS = 30_000;
 
 /** Весь реестр со статусами — для страницы «Базовые модели» */
 export function useAiModelRegistry() {
     return useQuery({
         queryKey: aiModelKeys.registry(),
         queryFn: () => service.getAll().then((r) => r.data),
+    });
+}
+
+/** Отвечает ли ComfyUI — перепроверяем раз в 30 с, пока страница открыта */
+export function useAiEngineStatus() {
+    return useQuery({
+        queryKey: aiModelKeys.engine(),
+        queryFn: () => service.getEngine().then((r) => r.data),
+        refetchInterval: ENGINE_REFETCH_MS,
     });
 }
 

@@ -60,6 +60,8 @@ export const aiModelKeys = {
     all: ["ai-models"] as const,
     /** Весь реестр — страница «Базовые модели» (SUPERADMIN) */
     registry: () => [...aiModelKeys.all, "registry"] as const,
+    /** Состояние ComfyUI (SUPERADMIN) */
+    engine: () => [...aiModelKeys.all, "engine"] as const,
     /** Доступные для выбора, опционально по умению */
     available: (capability?: string) =>
         [...aiModelKeys.all, "available", capability ?? "all"] as const,

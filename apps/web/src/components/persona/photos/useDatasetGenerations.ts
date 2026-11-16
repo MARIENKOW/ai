@@ -1,0 +1,255 @@
+"use client";
+
+import { useMemo } from "react";
+import { DatasetImageDto, TASK_TIMINGS, TaskDto } from "@myorg/shared/dto";
+import { GenerateSize } from "@myorg/shared/form";
+import { isActiveTask, usePersonaGenerations } from "@/hooks/tanstack/useTasks";
+import { useDismissedGenerations } from "@/components/persona/photos/generationDismissed";
+import { useNow } from "@/hooks/useNow";
+
+/** Завершённые генерации видны в плашке, пока их не очистили, но не дольше суток */
+const RECENT_MS = 24 * 60 * 60 * 1000;
+
+/** Состояние одного фото пакета */
+export type GenerationItemState =
+    | "queued"
+    | "running"
+    | "saving"
+    | "done"
+    | "skipped"
+    /** Не сделано: генерация упала, прервалась или её отменили раньше */
+    | "missed";
+
+export interface GenerationItem {
+    taskId: string;
+    /** Номер в пакете (0..count-1) — для крестика */
+    index: number;
+    state: GenerationItemState;
+    /** 0..1 — шаги ComfyUI для идущего */
+    progress: number;
+    step: number | null;
+    steps: number | null;
+    /** Идущее фото ждёт ComfyUI (связь пропала) */
+    waiting: boolean;
+    /** Готовое фото (если уже в наборе — для миниатюры и просмотра) */
+    image: DatasetImageDto | null;
+    imageId: string | null;
+}
+
+/** Генерация в набор: задача, её фото и сводка */
+export interface DatasetGeneration {
+    task: TaskDto;
+    active: boolean;
+    items: GenerationItem[];
+    /** Сколько фото будет (без убранных; у завершённой — сколько реально сделано или упало) */
+    total: number;
+    done: number;
+    /** Не сделано из-за ошибки или прерывания */
+    failed: number;
+    /** Доля текущего фото, 0..1 */
+    currentFraction: number;
+    /** Отменено крестиком (по фото) */
+    cancelledItems: number;
+    /** ComfyUI не отвечает — идут попытки переподключения (номер следующей и когда), иначе null */
+    engineWait: EngineWait | null;
+    /** Продолжается после перезапуска сервера */
+    resuming: boolean;
+    /** Сколько фото доделает «Доделать N» (несделанные; готовые и отменённые — нет) */
+    retryCount: number;
+    /** Сколько фото было в запуске — столько сделает «Повторить» */
+    repeatCount: number;
+    prompt: string;
+    size: GenerateSize | null;
+    modelId: string | null;
+}
+
+export interface EngineWait {
+    attempt: number;
+    attempts: number;
+    /** Время следующей попытки (мс) */
+    nextAt: number;
+}
+
+interface GenerateParams {
+    datasetId?: string;
+    count?: number;
+    prompt?: string;
+    size?: GenerateSize;
+    modelId?: string;
+}
+
+interface GenerateResult {
+    items?: Record<string, string>;
+}
+
+/**
+ * Генерации в этот набор: идущие и недавно завершённые (до «Очистить»).
+ * Данные — задачи с сервера (обновляются по SSE): переживают перезагрузку, видны во всех вкладках.
+ */
+export function useDatasetGenerations(
+    personaId: string,
+    datasetId: string,
+    images: DatasetImageDto[],
+): DatasetGeneration[] {
+    const { data } = usePersonaGenerations(personaId);
+    const dismissed = useDismissedGenerations();
+    // Минутная точность: «недавние» пересчитываются раз в минуту, а не каждую секунду
+    const minute = Math.floor(useNow() / 60_000);
+
+    return useMemo(() => {
+        const byId = new Map(images.map((i) => [i.id, i]));
+        return (data?.data ?? [])
+            .filter((task) => {
+                if (task.type !== "GENERATE_DATASET_IMAGES") return false;
+                if ((task.params as GenerateParams).datasetId !== datasetId)
+                    return false;
+                if (isActiveTask(task)) return true;
+                if (dismissed.has(task.id)) return false;
+                const finished = new Date(
+                    task.finishedAt ?? task.createdAt,
+                ).getTime();
+                // На сервере (minute = 0) показываем всё — уточнится в браузере
+                return minute === 0 || minute * 60_000 - finished < RECENT_MS;
+            })
+            .map((task) => toGeneration(task, byId))
+            .sort((a, b) => (a.task.createdAt < b.task.createdAt ? 1 : -1));
+    }, [data, datasetId, images, dismissed, minute]);
+}
+
+function toGeneration(
+    task: TaskDto,
+    images: Map<string, DatasetImageDto>,
+): DatasetGeneration {
+    const params = task.params as GenerateParams;
+    const count = Number(params.count) || 0;
+    const ready = (task.result as GenerateResult | null)?.items ?? {};
+    const skipped = new Set(task.skipItems);
+    const active = isActiveTask(task);
+
+    // Текущее фото: stageParams.current — номер (с 1) среди всех, включая убранные
+    const waiting = task.stage === "tasks.stage.engineWaiting";
+    const generating =
+        task.status === "RUNNING" &&
+        (task.stage === "tasks.stage.generating" ||
+            task.stage === "tasks.stage.generatingStep" ||
+            waiting);
+    const currentIndex = generating
+        ? Number(task.stageParams?.current ?? 0) - 1
+        : -1;
+    const withSteps = task.stage === "tasks.stage.generatingStep";
+    const step = withSteps ? Number(task.stageParams?.step ?? 0) : null;
+    const steps = withSteps ? Number(task.stageParams?.steps ?? 0) : null;
+    const fraction = step !== null && steps ? Math.min(1, step / steps) : 0;
+
+    const items: GenerationItem[] = [];
+    for (let index = 0; index < count; index++) {
+        const imageId = ready[index] ?? null;
+        const image = imageId ? (images.get(imageId) ?? null) : null;
+        const running = active && index === currentIndex && !imageId;
+        let state: GenerationItemState;
+        if (skipped.has(index) && !imageId) state = "skipped";
+        else if (imageId) state = image || !active ? "done" : "saving";
+        else if (!active) state = "missed";
+        else state = running ? "running" : "queued";
+
+        items.push({
+            taskId: task.id,
+            index,
+            state,
+            progress:
+                state === "done" || state === "saving"
+                    ? 1
+                    : running
+                      ? fraction
+                      : 0,
+            step: running ? step : null,
+            steps: running ? steps : null,
+            waiting: running && waiting,
+            image,
+            imageId,
+        });
+    }
+
+    const done = items.filter(
+        (i) => i.state === "done" || i.state === "saving",
+    ).length;
+    const missed = items.filter((i) => i.state === "missed").length;
+    // Отменённая пользователем — не ошибка: недоделанные просто не считаем
+    const cancelled = task.status === "CANCELLED";
+    const skippedCount = items.filter((i) => i.state === "skipped").length;
+
+    return {
+        task,
+        active,
+        items,
+        total: cancelled ? done : count - skippedCount,
+        done,
+        failed: cancelled ? 0 : missed,
+        currentFraction:
+            currentIndex >= 0 && !ready[currentIndex] ? fraction : 0,
+        cancelledItems: skippedCount,
+        engineWait:
+            active && waiting && Number(task.stageParams?.nextAt)
+                ? {
+                      attempt: Number(task.stageParams?.attempt) || 1,
+                      attempts: Number(task.stageParams?.attempts) || 1,
+                      nextAt: Number(task.stageParams?.nextAt),
+                  }
+                : null,
+        resuming: active && task.stage === "tasks.stage.resuming",
+        retryCount: active ? 0 : missed,
+        repeatCount: count,
+        prompt: params.prompt ?? "",
+        size: params.size ?? null,
+        modelId: params.modelId ?? null,
+    };
+}
+
+/**
+ * Процесс, выполнявший генерацию, пропал (нет пульса — перезапуск сервера). null — всё в порядке.
+ * autoInSec — не позже чем через сколько сторож продолжит сам; canCheck — можно «Проверить сейчас».
+ */
+export function lostProcess(
+    generation: DatasetGeneration,
+    now: number,
+): { autoInSec: number; canCheckInSec: number } | null {
+    const { task } = generation;
+    if (task.status !== "RUNNING" || !task.heartbeatAt || now <= 0) return null;
+    const silent = now - new Date(task.heartbeatAt).getTime();
+    if (silent < TASK_TIMINGS.heartbeatMs * 1.5) return null;
+    return {
+        autoInSec: Math.max(
+            0,
+            Math.ceil(
+                (TASK_TIMINGS.staleMs + TASK_TIMINGS.watchdogMs - silent) /
+                    1000,
+            ),
+        ),
+        canCheckInSec: Math.max(
+            0,
+            Math.ceil((TASK_TIMINGS.checkAfterMs - silent) / 1000),
+        ),
+    };
+}
+
+/** Сколько секунд осталось: по реальной скорости готовых, до первого — по оценке модели */
+export function estimateLeftSec(
+    generation: DatasetGeneration,
+    now: number,
+    secondsPerImage: number | null | undefined,
+): number | null {
+    const { task, total, done, currentFraction } = generation;
+    if (!generation.active || task.status === "QUEUED") return null;
+    if (task.stage === "tasks.stage.checking") return null;
+    if (generation.engineWait || generation.resuming) return null;
+    const progressed = done + currentFraction;
+    const elapsed =
+        task.startedAt && now > 0
+            ? Math.max(0, (now - new Date(task.startedAt).getTime()) / 1000)
+            : 0;
+    const perImage =
+        done > 0 && progressed > 0
+            ? elapsed / progressed
+            : (secondsPerImage ?? null);
+    return perImage ? Math.max(0, perImage * (total - progressed)) : null;
+}

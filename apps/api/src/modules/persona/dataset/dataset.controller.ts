@@ -26,6 +26,7 @@ import {
     DatasetImageDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
+    TaskDto,
 } from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
@@ -34,6 +35,8 @@ import {
     DATASET_UPLOAD_MAX_FILES,
     DeleteDatasetImagesDtoOutput,
     DeleteDatasetImagesSchema,
+    GenerateDatasetImagesDtoOutput,
+    GenerateDatasetImagesSchema,
     MoveDatasetImagesDtoOutput,
     MoveDatasetImagesSchema,
     ReorderDatasetImagesDtoOutput,
@@ -99,6 +102,18 @@ export class DatasetController {
         @Param("id", ParseUUIDPipe) id: string,
     ): Promise<void> {
         return this.service.delete(actor, personaId, id);
+    }
+
+    /** «Сгенерировать» фото в набор (или в «Запас») — задача; фото появляются по мере готовности */
+    @Post(`:id/${datasets.generate.path}`)
+    generate(
+        @CurrentActor() actor: AdminActor,
+        @Param("personaId", ParseUUIDPipe) personaId: string,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(GenerateDatasetImagesSchema))
+        body: GenerateDatasetImagesDtoOutput,
+    ): Promise<TaskDto> {
+        return this.service.generate(actor, personaId, id, body);
     }
 
     // ── Фото ──────────────────────────────────────────────────────────────────

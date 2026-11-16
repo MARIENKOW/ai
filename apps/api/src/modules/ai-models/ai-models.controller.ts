@@ -11,7 +11,7 @@ import {
 import { ZodValidationPipe } from "@/common/pipe/zod-validation";
 import { AiModelsService } from "@/modules/ai-models/ai-models.service";
 import { Auth } from "@/modules/auth/decorators/auth.decorator";
-import { AiModelsOverviewDto } from "@myorg/shared/dto";
+import { AiEngineStatusDto, AiModelsOverviewDto } from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
     SetDefaultAiModelDtoOutput,
@@ -21,7 +21,7 @@ import {
 } from "@myorg/shared/form";
 
 const { path } = FULL_PATH_ENDPOINT.aiModels;
-const { all, enabled, defaults } = ENDPOINT.aiModels;
+const { all, enabled, defaults, engine } = ENDPOINT.aiModels;
 
 @Controller(path)
 export class AiModelsController {
@@ -34,6 +34,13 @@ export class AiModelsController {
         @Query("capability") capability?: string,
     ): Promise<AiModelsOverviewDto> {
         return this.service.getAvailable(capability);
+    }
+
+    /** Состояние движка генерации (ComfyUI) */
+    @Get(engine.path)
+    @Auth("SUPERADMIN")
+    getEngine(): Promise<AiEngineStatusDto> {
+        return this.service.engineStatus();
     }
 
     @Get(all.path)

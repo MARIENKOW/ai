@@ -22,6 +22,8 @@ import {
     DATASET_CAPTION_MAX_LENGTH,
     DATASET_UPLOAD_MAX_FILES,
     DATASET_MAX_IMAGES,
+    GENERATE_MAX_COUNT,
+    GENERATE_PROMPT_MAX_LENGTH,
     DATASET_IMAGE_MIN_SIDE,
     DATASET_IMAGE_CONFIG,
 } from "../../form/constants";
@@ -91,6 +93,12 @@ export const en: MessageStructure = {
             note: {
                 max: `maximum ${INVITATION_NOTE_MAX_LENGTH} characters`,
             },
+        },
+        generate: {
+            promptRequired: "Describe what to generate",
+            promptTooLong: `${GENERATE_PROMPT_MAX_LENGTH} characters max`,
+            countRange: `from 1 to ${GENERATE_MAX_COUNT}`,
+            noModel: "No model for photo generation",
         },
         dataset: {
             reserveLocked: "The reserve cannot be renamed or deleted",
@@ -321,6 +329,113 @@ export const en: MessageStructure = {
                 owner: "Admin: {email}",
                 noNote: "No note",
                 photos: {
+                    filter: {
+                        all: "All · {count}",
+                        uploaded: "Uploaded · {count}",
+                        generated: "Generated · {count}",
+                        dragHint:
+                            "With a filter the order does not change — photos can only be dragged to another set",
+                    },
+                    generate: {
+                        trigger: {
+                            busy: "Generating · {done} of {total}",
+                            done: "Generated · {done}",
+                            partial: "Generated {done} of {total} · with errors",
+                            failedHint: "click to see the error",
+                            waiting: "ComfyUI is not responding",
+                            waitingHint:
+                                "attempt {attempt} of {attempts} in {seconds} s",
+                            waitingNow: "attempt {attempt} of {attempts}…",
+                            lost: "Lost connection to the generation",
+                            open: "Open generation",
+                        },
+                        queue: {
+                            title: "Generation",
+                            photo: "Photo {n}",
+                            skipped: "cancelled",
+                            missed: "not made",
+                            dismiss: "Remove from list",
+                            status: {
+                                SUCCEEDED: "Done · {done} photos",
+                                FAILED: "Failed · made {done} of {total}",
+                                CANCELLED: "Cancelled · made {done}",
+                                INTERRUPTED: "Interrupted · made {done} of {total}",
+                            },
+                            withCancelled: "{status} · cancelled {count}",
+                            waiting: "ComfyUI is not responding",
+                            waitingHint:
+                                "Start ComfyUI — generation will continue by itself. If it does not answer the last attempt, you will see an error; finished photos stay.",
+                            probe: "Check now",
+                            probeFailed:
+                                "ComfyUI is still not responding — attempts continue",
+                            probeOk: "ComfyUI is back — continuing",
+                            repeat: "Repeat",
+                            repeatHint: "{count} more photos with the same prompt",
+                            resuming: "Resuming after a server restart…",
+                            retryMissing: "Finish {count}",
+                        },
+                        lost: {
+                            hint:
+                                "The server seems to have restarted — finished photos are saved, generation will continue from where it stopped.",
+                            autoIn: "Resuming by itself in {seconds} s",
+                            soon: "Resuming any moment…",
+                            check: "Check now",
+                            checkIn: "Check in {seconds} s",
+                            alive: "Generation is alive — it was just slow to respond",
+                        },
+                        tile: {
+                            queued: "queued",
+                            starting: "starting…",
+                            step: "step {step}/{steps}",
+                            saving: "saving…",
+                            remove: "Cancel this photo",
+                        },
+                        bar: {
+                            title: "Generating",
+                            queued: "waiting — another task is running now",
+                            preparing: "preparing…",
+                            progress: "{done} of {total}",
+                            eta: "≈ {time} left",
+                            cancelAll: "Cancel all",
+                            cancelTitle: "Stop generation?",
+                            cancelHint:
+                                "Finished photos stay in the set, the rest will not be made.",
+                        },
+                        button: "Generate",
+                        title: "Generate photos",
+                        prompt: "What is in the photo",
+                        negative: "Negative prompt",
+                        negativeHint:
+                            "What must not be in the photo: blurry, extra fingers, watermark…",
+                        promptHint:
+                            "Scene, clothes, place, light, angle — preferably in English. Appearance comes from the passport.",
+                        count: "How many photos",
+                        custom: "Custom",
+                        size: "Size",
+                        sizes: {
+                            portrait: "Portrait",
+                            square: "Square",
+                            landscape: "Landscape",
+                        },
+                        target: "Where to put",
+                        passport: "Add the appearance passport",
+                        passportHint: "Added to the prompt: {prompt}",
+                        passportEmpty:
+                            "The passport is empty — fill it in on the Overview tab for a more stable appearance",
+                        model: "Model",
+                        noModels:
+                            "No enabled text-to-photo model on this hardware",
+                        openRegistry: "Base models",
+                        estimate: "≈ {time} on this hardware",
+                        submit: "Generate",
+                        started:
+                            "Generation started — photos will appear in the set as they are ready",
+                        busy: "Generation is running for this set — wait for it to finish or cancel it on the Tasks page",
+                        running: "Generating: {stage}",
+                        generated: "Generated",
+                        promptLabel: "Prompt",
+                        details: "{model} · {width}×{height} · seed {seed}",
+                    },
                     reserve: {
                         name: "Reserve",
                         hint: "Photos “for later”: not used for training. Drag extra photos here from a set, or from here into the right set.",
@@ -618,6 +733,18 @@ export const en: MessageStructure = {
                     "Which neural networks are available on the platform. Disabled models are hidden from admins and use no resources.",
                 primary: "Primary",
                 auxiliary: "Auxiliary",
+                engine: {
+                    title: "Generation engine",
+                    online: "ComfyUI connected",
+                    offline: "ComfyUI is not responding",
+                    version: "version {version}",
+                    device: "device {device}",
+                    memory: "memory {free} of {total} GB free",
+                    queue: "queue: {running} running, {pending} waiting",
+                    offlineHint:
+                        "Start ComfyUI Desktop (instance “ai”) and check the address {url}. Generation is unavailable until it responds.",
+                    checked: "checked {time}",
+                },
                 hardware: {
                     title: "This hardware",
                     mac: "Mac",
@@ -1059,6 +1186,7 @@ export const en: MessageStructure = {
     },
     tasks: {
         type: {
+            GENERATE_DATASET_IMAGES: "Photo generation",
             DEMO: "Test task",
         },
         status: {
@@ -1070,10 +1198,26 @@ export const en: MessageStructure = {
             INTERRUPTED: "Interrupted",
         },
         stage: {
+            checking: "Checking the model and engine",
+            generating: "Photo {current} of {total}",
+            generatingStep: "Photo {current} of {total} · step {step}/{steps}",
+            engineWaiting:
+                "ComfyUI is not responding · reconnect attempt {attempt} of {attempts}",
+            resuming: "Resuming after a server restart",
             preparing: "Preparing",
             step: "Step {current} of {total}",
         },
         error: {
+            engineRestarted: "ComfyUI was restarted while working and the job was lost twice — retry the generation",
+            engineOffline: "ComfyUI is not responding — start it and retry the task",
+            engineOfflineStart:
+                "ComfyUI is not responding — start it and press again",
+            modelUnavailable: "The model is unavailable: disabled, not supported on this hardware or not connected to ComfyUI",
+            datasetGone: "The set was deleted — generation stopped",
+            datasetFull: "The set is full — generation stopped, finished photos were kept",
+            noImages: "ComfyUI finished but returned no image",
+            notSkippable: "This task cannot be changed item by item",
+            nothingToRetry: "Nothing to retry: all photos are done or cancelled",
             interrupted: "The task was interrupted: the server restarted or crashed. You can retry it.",
             unknownType: "Unknown task type",
             invalidParams: "Invalid task parameters",
@@ -1088,6 +1232,9 @@ export const en: MessageStructure = {
             FAILED: "“{type}” — failed",
             INTERRUPTED: "“{type}” — interrupted",
             open: "Open",
+            details: "Details",
+            show: "Show",
+            generated: "{count} photos",
         },
     },
     common: {

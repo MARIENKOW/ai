@@ -28,6 +28,8 @@ model Task {
     attempts        Int       @default(0)
     // Отмена запрошена — обработчик увидит это при следующем пульсе
     cancelRequested Boolean   @default(false)
+    // Номера элементов пакета, убранные пользователем (крестик на плитке «Сгенерировать»)
+    skipItems       Int[]     @default([])
     // Пульс выполняющей задачи; давно не обновлялся — задача прервана (упал процесс)
     heartbeatAt     DateTime?
 
@@ -47,6 +49,7 @@ model Task {
 
 enum TaskType {
     DEMO // тестовая задача: проверка системы задач без GPU (только SUPERADMIN)
+    GENERATE_DATASET_IMAGES // «Сгенерировать» фото в набор персоны (ComfyUI)
 }
 
 enum TaskStatus {

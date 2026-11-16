@@ -5,6 +5,7 @@ import {
     AiModelSpeed,
     ComputeProfile,
 } from "@myorg/shared/dto";
+import { ComfyWorkflow } from "@/infrastructure/comfyui/comfyui.types";
 
 /** Вариант модели под конкретное железо (веса/точность/настройки отличаются) */
 export interface ModelVariant {
@@ -14,7 +15,43 @@ export interface ModelVariant {
     /** ≈ ГБ весов на диске; точные размеры — таблицей перед загрузкой */
     diskGb?: number;
     speed?: AiModelSpeed;
+    /** ≈ секунд на одно фото ~1 Мп — для оценки времени в окне «Сгенерировать» */
+    secondsPerImage?: number;
     note?: string;
+}
+
+/** Параметры генерации, которые платформа подставляет в воркфлоу */
+export const WORKFLOW_PARAMS = [
+    "prompt",
+    "negativePrompt",
+    "width",
+    "height",
+    "seed",
+    "steps",
+    "batchSize",
+] as const;
+export type WorkflowParam = (typeof WORKFLOW_PARAMS)[number];
+
+/** Куда в воркфлоу писать параметр: id ноды и имя входа */
+export interface WorkflowInputRef {
+    node: string;
+    input: string;
+}
+
+/**
+ * Воркфлоу ComfyUI модели: файл в API-формате (экспорт из UI с Dev Mode → Export (API))
+ * и привязка наших параметров к его нодам. Значения в файле — по умолчанию.
+ */
+export interface ModelWorkflow {
+    /** Содержимое workflow-api.json */
+    api: ComfyWorkflow;
+    /**
+     * Работает ли негативный промпт. Только у моделей с cfg > 1: при cfg = 1 (Turbo и другие
+     * дистиллированные) негатив не считается вовсе — поле в окне генерации не показываем.
+     * Обязателен, чтобы у каждой модели это было решено явно.
+     */
+    supportsNegative: boolean;
+    inputs: Partial<Record<WorkflowParam, WorkflowInputRef>>;
 }
 
 /**
@@ -31,6 +68,8 @@ export interface ModelDefinition {
     license?: string;
     /** Вариант обязателен для каждого профиля — чтобы явно решать, что делать на Mac */
     variants: Record<ComputeProfile, ModelVariant>;
+    /** Как запускать в ComfyUI (нет — модель пока только в каталоге) */
+    workflow?: ModelWorkflow;
 }
 
 export const defineModel = <T extends ModelDefinition>(model: T): T => model;

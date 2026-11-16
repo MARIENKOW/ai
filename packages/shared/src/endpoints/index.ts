@@ -153,12 +153,16 @@ export const ENDPOINT = {
         cancel: { path: "cancel" },
         retry: { path: "retry" },
         demo: { path: "demo" },
+        skip: { path: "skip" },
+        check: { path: "check" },
+        probe: { path: "probe" },
     },
     aiModels: {
         path: "ai-models",
         all: { path: "all" },
         enabled: { path: "enabled" },
         defaults: { path: "defaults" },
+        engine: { path: "engine" },
     },
     personas: {
         path: "personas",
@@ -169,6 +173,7 @@ export const ENDPOINT = {
         appearance: { path: "appearance" },
         datasets: {
             path: "datasets",
+            generate: { path: "generate" },
             images: {
                 path: "images",
                 order: { path: "order" },

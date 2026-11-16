@@ -12,6 +12,10 @@ import { DatasetImageTile } from "@/components/persona/photos/DatasetImageTile";
 
 interface GridProps {
     images: DatasetImageDto[];
+    /** Плитки-заготовки (идёт генерация) — в конце сетки */
+    pending?: React.ReactNode;
+    /** false — перетаскивать можно только на набор в панели, порядок не меняется (включён фильтр) */
+    sortable?: boolean;
     selected: Set<string>;
     onToggle: (id: string) => void;
     onOpen: (index: number) => void;
@@ -22,6 +26,7 @@ function SortableTile({
     index,
     selected,
     selectionMode,
+    sortable,
     onToggle,
     onOpen,
 }: {
@@ -29,6 +34,7 @@ function SortableTile({
     index: number;
     selected: boolean;
     selectionMode: boolean;
+    sortable: boolean;
     onToggle: (id: string) => void;
     onOpen: (index: number) => void;
 }) {
@@ -39,7 +45,11 @@ function SortableTile({
         transform,
         transition,
         isDragging,
-    } = useSortable({ id: image.id });
+    } = useSortable({
+        id: image.id,
+        // При фильтре плитки не принимают «бросок» — порядок частичного списка не трогаем
+        disabled: { draggable: false, droppable: !sortable },
+    });
 
     return (
         <DatasetImageTile
@@ -68,6 +78,8 @@ function SortableTile({
  */
 export function DatasetImageGrid({
     images,
+    pending,
+    sortable = true,
     selected,
     onToggle,
     onOpen,
@@ -96,10 +108,12 @@ export function DatasetImageGrid({
                         index={index}
                         selected={selected.has(image.id)}
                         selectionMode={selected.size > 0}
+                        sortable={sortable}
                         onToggle={onToggle}
                         onOpen={onOpen}
                     />
                 ))}
+                {pending}
             </Box>
         </SortableContext>
     );

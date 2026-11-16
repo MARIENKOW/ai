@@ -7,6 +7,7 @@ import {
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
 } from "@myorg/shared/dto";
+import { GenerateDatasetImagesDtoOutput } from "@myorg/shared/form";
 import { HTTP_STATUSES } from "@myorg/shared/http";
 import { datasetKeys, personaKeys } from "@/lib/tanstack/keys";
 import DatasetService from "@/services/persona/dataset.service";
@@ -15,12 +16,29 @@ import { errorHandler } from "@/helpers/error/error.handler.helper";
 import { isApiErrorResponse } from "@/helpers/error/error.type.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 import { snackbarWarning } from "@/utils/snackbar/snackbar.warning";
+import { snackbarError } from "@/utils/snackbar/snackbar.error";
+import { useTaskCache } from "@/hooks/tanstack/useTasks";
 
 const service = new DatasetService($apiAdminClient);
 
 const isConflict = (error: unknown) =>
     !!isApiErrorResponse(error) &&
     (error as { status: number }).status === HTTP_STATUSES.Conflict.status;
+
+/** Набор занят генерацией (409 dataset.generating) — предупреждение, иначе общая обработка */
+function handleDatasetError(
+    error: unknown,
+    t: Parameters<typeof errorHandler>[0]["t"],
+) {
+    if (
+        isConflict(error) &&
+        (error as { message?: string }).message === "dataset.generating"
+    ) {
+        snackbarWarning(t("pages.admin.personas.photos.generate.busy"));
+        return;
+    }
+    errorHandler({ error, t });
+}
 
 /** Кэш наборов персоны: детали, список и счётчики персоны */
 export function useDatasetCache(personaId: string) {
@@ -118,7 +136,7 @@ export function useDeleteDataset(personaId: string) {
                 t("pages.admin.personas.photos.feedback.setDeleted"),
             );
         },
-        onError: (error) => errorHandler({ error, t }),
+        onError: (error) => handleDatasetError(error, t),
         onSettled: () => syncList(),
     });
 }
@@ -209,7 +227,7 @@ export function useDeleteDatasetImages(personaId: string, datasetId: string) {
             ),
         onError: (error, _, ctx) => {
             if (ctx?.previous) setImages(datasetId, () => ctx.previous!);
-            errorHandler({ error, t });
+            handleDatasetError(error, t);
         },
         onSettled: () => syncDetail(datasetId),
     });
@@ -250,7 +268,7 @@ export function useMoveDatasetImages(personaId: string, datasetId: string) {
             ),
         onError: (error, _, ctx) => {
             if (ctx?.previous) setImages(datasetId, () => ctx.previous!);
-            errorHandler({ error, t });
+            handleDatasetError(error, t);
         },
         onSettled: (_, __, { to }) => {
             syncDetail(datasetId);
@@ -267,4 +285,46 @@ export function updateDataset(
     body: { name?: string; note?: string; updatedAt: string },
 ) {
     return service.update(personaId, id, body).then((r) => r.data);
+}
+
+/** «Сгенерировать» в набор — для формы (ошибки полей обрабатывает форма); возвращает задачу */
+/**
+ * «Повторить» генерацию: новая задача с теми же настройками (промпт, количество, размер,
+ * паспорт, набор, модель); seed — новые, поэтому фото другие
+ */
+export function useRepeatGeneration() {
+    const t = useTranslations();
+    const { syncAll } = useTaskCache();
+
+    return useMutation({
+        mutationFn: ({
+            personaId,
+            body,
+        }: {
+            personaId: string;
+            body: GenerateDatasetImagesDtoOutput & { datasetId: string };
+        }) => generateDatasetImages(personaId, body.datasetId, body),
+        onSuccess: () =>
+            snackbarSuccess(t("pages.admin.personas.photos.generate.started")),
+        onError: (error) => {
+            // Ошибка поля формы (набор заполнен, нет модели) — тоже показываем
+            const field = isApiErrorResponse(error)
+                ? Object.values(
+                      ((error as { data?: { fields?: object } }).data?.fields ??
+                          {}) as Record<string, string[]>,
+                  )[0]?.[0]
+                : undefined;
+            if (field) snackbarError(t(field as Parameters<typeof t>[0]));
+            else handleDatasetError(error, t);
+        },
+        onSettled: () => syncAll(),
+    });
+}
+
+export function generateDatasetImages(
+    personaId: string,
+    id: string,
+    body: GenerateDatasetImagesDtoOutput,
+) {
+    return service.generate(personaId, id, body).then((r) => r.data);
 }
