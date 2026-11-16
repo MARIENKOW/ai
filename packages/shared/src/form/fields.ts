@@ -10,6 +10,8 @@ import {
     INVITATION_NOTE_MAX_LENGTH,
     PASSWORD_MAX_LENGTH,
     PASSWORD_MIN_LENGTH,
+    PERSONA_NAME_MAX_LENGTH,
+    PERSONA_NOTE_MAX_LENGTH,
 } from "./constants";
 import z from "zod";
 
@@ -78,3 +80,17 @@ export const BlogBody = z
         (v) => stripHtml(v).length <= BLOG_BODY_MAX_LENGTH,
         getMessageKey("form.blog.body.max"),
     );
+
+export const PersonaName = z
+    .string()
+    .trim()
+    .normalize()
+    .nonempty(getMessageKey("form.required"))
+    .max(PERSONA_NAME_MAX_LENGTH, getMessageKey("form.persona.name.max"));
+
+/** Пустая строка = очистить заметку */
+export const PersonaNote = z
+    .string()
+    .trim()
+    .max(PERSONA_NOTE_MAX_LENGTH, getMessageKey("form.persona.note.max"))
+    .optional();

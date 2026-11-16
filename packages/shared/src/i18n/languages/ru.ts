@@ -13,6 +13,8 @@ import {
     BLOG_BODY_MAX_LENGTH,
     BLOG_BODY_MIN_LENGTH,
     INVITATION_NOTE_MAX_LENGTH,
+    PERSONA_NAME_MAX_LENGTH,
+    PERSONA_NOTE_MAX_LENGTH,
 } from "../../form/constants";
 import { formatBytes } from "../../utils";
 
@@ -74,6 +76,14 @@ export const ru = {
         invitation: {
             note: {
                 max: `максимум ${INVITATION_NOTE_MAX_LENGTH} символов`,
+            },
+        },
+        persona: {
+            name: {
+                max: `максимум ${PERSONA_NAME_MAX_LENGTH} символов`,
+            },
+            note: {
+                max: `максимум ${PERSONA_NOTE_MAX_LENGTH} символов`,
             },
         },
         blog: {

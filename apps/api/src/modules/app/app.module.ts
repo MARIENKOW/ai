@@ -21,6 +21,7 @@ import { UserManagementModule } from "@/modules/admin/userManagement/userManagem
 import { QueueModule } from "@/infrastructure/queue/queue.module";
 import { GenerationModule } from "@/modules/generation/generation.module";
 import { AiModelsModule } from "@/modules/ai-models/ai-models.module";
+import { PersonaModule } from "@/modules/persona/persona.module";
 @Module({
     imports: [
         CoreModule,
@@ -39,6 +40,7 @@ import { AiModelsModule } from "@/modules/ai-models/ai-models.module";
         QueueModule,
         GenerationModule,
         AiModelsModule,
+        PersonaModule,
         I18nModule.forRoot({
             loaderOptions: {},
             fallbackLanguage: defaultLanguage,

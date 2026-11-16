@@ -155,6 +155,10 @@ export const ENDPOINT = {
         enabled: { path: "enabled" },
         defaults: { path: "defaults" },
     },
+    personas: {
+        path: "personas",
+        avatar: { path: "avatar" },
+    },
     resetPasswordToken: {
         path: "reset-password-token",
         user: {

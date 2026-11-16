@@ -14,3 +14,4 @@ export * from "./AdminManagementDto";
 export * from "./UserManagementDto";
 export * from "./GenerationJobDto";
 export * from "./AiModelDto";
+export * from "./PersonaDto";

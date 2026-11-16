@@ -1,0 +1,273 @@
+import {
+    ConflictException,
+    HttpException,
+    Injectable,
+    Logger,
+    NotFoundException,
+} from "@nestjs/common";
+import { FileEntityType, Prisma } from "@/generated/prisma";
+import { PrismaService } from "@/infrastructure/prisma/prisma.service";
+import { ImageService } from "@/infrastructure/file/img/image.service";
+import { cleanupFiles, resolveFolder } from "@/infrastructure/file/file.utils";
+import { ValidationException } from "@/common/exception/validation.exception";
+import { AdminActor, isSuperAdmin } from "@/modules/auth/auth.type";
+import { personaAccessWhere } from "@/modules/persona/persona.access";
+import {
+    PERSONA_AVATAR_PROCESSING,
+    PERSONA_SORT_FIELDS,
+} from "@/modules/persona/persona.config";
+import {
+    mapPersona,
+    personaInclude,
+    PersonaWithData,
+} from "@/modules/persona/persona.mapper";
+import { ImageDto, PagedResult, PersonaDto } from "@myorg/shared/dto";
+import {
+    AvatarAdminInput,
+    CreatePersonaDtoOutput,
+    UpdatePersonaDtoOutput,
+} from "@myorg/shared/form";
+
+type SortField = (typeof PERSONA_SORT_FIELDS)[number];
+
+export interface PersonaListQuery {
+    page: number;
+    limit: number;
+    order: string;
+    sortBy: string;
+    query: string;
+    /** Только для SUPERADMIN: персоны конкретного админа */
+    ownerId?: string;
+}
+
+@Injectable()
+export class PersonaService {
+    private readonly logger = new Logger(PersonaService.name);
+
+    constructor(
+        private prisma: PrismaService,
+        private image: ImageService,
+    ) {}
+
+    // ── Read ──────────────────────────────────────────────────────────────────
+
+    async getAll(
+        actor: AdminActor,
+        { page, limit, order, sortBy, query, ownerId }: PersonaListQuery,
+    ): Promise<PagedResult<PersonaDto>> {
+        const q = query.trim();
+        const field: SortField = PERSONA_SORT_FIELDS.includes(
+            sortBy as SortField,
+        )
+            ? (sortBy as SortField)
+            : "createdAt";
+
+        const where: Prisma.PersonaWhereInput = {
+            ...personaAccessWhere(actor),
+            ...(isSuperAdmin(actor) && ownerId && { ownerId }),
+            ...(q && {
+                OR: [
+                    { name: { contains: q, mode: "insensitive" } },
+                    { note: { contains: q, mode: "insensitive" } },
+                ],
+            }),
+        };
+
+        const [personas, total] = await Promise.all([
+            this.prisma.persona.findMany({
+                where,
+                include: personaInclude,
+                orderBy: { [field]: order === "asc" ? "asc" : "desc" },
+                skip: (page - 1) * limit,
+                take: limit,
+            }),
+            this.prisma.persona.count({ where }),
+        ]);
+
+        return {
+            data: personas.map((p) => this.map(actor, p)),
+            meta: { page, limit, total, pageCount: Math.ceil(total / limit) },
+        };
+    }
+
+    async get(actor: AdminActor, id: string): Promise<PersonaDto> {
+        return this.map(actor, await this.find(actor, id));
+    }
+
+    // ── Write ─────────────────────────────────────────────────────────────────
+
+    async create(
+        actor: AdminActor,
+        { name, note }: CreatePersonaDtoOutput,
+    ): Promise<PersonaDto> {
+        const persona = await this.prisma.persona.create({
+            data: { name, note: note || null, ownerId: actor.admin.id },
+            include: personaInclude,
+        });
+        return this.map(actor, persona);
+    }
+
+    async update(
+        actor: AdminActor,
+        id: string,
+        { name, note, updatedAt }: UpdatePersonaDtoOutput,
+    ): Promise<PersonaDto> {
+        await this.find(actor, id);
+
+        // Защита от одновременной правки (владелец и SUPERADMIN):
+        // обновляем только если запись не менялась с момента чтения
+        const { count } = await this.prisma.persona.updateMany({
+            where: { id, updatedAt: new Date(updatedAt) },
+            data: {
+                ...(name !== undefined && { name }),
+                ...(note !== undefined && { note: note || null }),
+            },
+        });
+        if (count === 0) throw new ConflictException("persona.conflict");
+
+        return this.get(actor, id);
+    }
+
+    /**
+     * Удаляет персону со всем содержимым и файлами.
+     * relationMode="prisma" чистит только строки, файлы — наша забота:
+     * сначала собираем картинки, потом одной транзакцией удаляем строки,
+     * потом файлы (ошибка с файлом только логируется — запись уже удалена).
+     */
+    async delete(actor: AdminActor, id: string): Promise<void> {
+        const persona = await this.find(actor, id);
+
+        const datasetImages = await this.prisma.datasetImage.findMany({
+            where: { dataset: { personaId: id } },
+            select: { originalId: true, trainId: true },
+        });
+        const imageIds = [
+            ...(persona.avatarId ? [persona.avatarId] : []),
+            ...datasetImages.flatMap((d) =>
+                d.trainId ? [d.originalId, d.trainId] : [d.originalId],
+            ),
+        ];
+        const images = await this.prisma.image.findMany({
+            where: { id: { in: imageIds } },
+            select: { id: true, entityType: true, filename: true },
+        });
+
+        await this.prisma.$transaction([
+            // DatasetImage держит оригинал с onDelete: Restrict — удаляем его первым
+            this.prisma.datasetImage.deleteMany({
+                where: { dataset: { personaId: id } },
+            }),
+            this.prisma.personaDataset.deleteMany({ where: { personaId: id } }),
+            this.prisma.personaModel.deleteMany({ where: { personaId: id } }),
+            this.prisma.persona.delete({ where: { id } }),
+            this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
+        ]);
+
+        await this.removeFiles(images);
+    }
+
+    // ── Avatar ────────────────────────────────────────────────────────────────
+
+    /** Тот же порядок, что у аватара админа: загрузка → привязка (откат) → удаление старого */
+    async changeAvatar(
+        actor: AdminActor,
+        id: string,
+        file: Express.Multer.File,
+    ): Promise<ImageDto> {
+        const persona = await this.find(actor, id);
+
+        const newImage = await this.uploadAvatar(file);
+
+        try {
+            await this.prisma.persona.update({
+                where: { id },
+                data: { avatarId: newImage.id },
+            });
+        } catch (error) {
+            await this.image.delete(newImage.id);
+            throw error;
+        }
+
+        if (persona.avatarId) {
+            await this.image
+                .delete(persona.avatarId)
+                .catch((e) =>
+                    this.logger.warn(
+                        `Failed to delete old persona avatar: ${persona.avatarId}`,
+                        e,
+                    ),
+                );
+        }
+
+        return newImage;
+    }
+
+    async deleteAvatar(actor: AdminActor, id: string): Promise<void> {
+        const persona = await this.find(actor, id);
+        if (!persona.avatarId) throw new NotFoundException();
+        // avatarId обнуляется сам (onDelete: SetNull)
+        await this.image.delete(persona.avatarId);
+    }
+
+    // ── Private ───────────────────────────────────────────────────────────────
+
+    private async find(
+        actor: AdminActor,
+        id: string,
+    ): Promise<PersonaWithData> {
+        const persona = await this.prisma.persona.findFirst({
+            where: personaAccessWhere(actor, id),
+            include: personaInclude,
+        });
+        if (!persona) throw new NotFoundException();
+        return persona;
+    }
+
+    private map(actor: AdminActor, persona: PersonaWithData): PersonaDto {
+        return mapPersona(persona, isSuperAdmin(actor));
+    }
+
+    private async uploadAvatar(file: Express.Multer.File): Promise<ImageDto> {
+        try {
+            return await this.image.upload(
+                file,
+                FileEntityType.PERSONA_AVATAR,
+                PERSONA_AVATAR_PROCESSING,
+            );
+        } catch (err) {
+            if (err instanceof HttpException) throw err;
+            // Формат прошёл проверку (ico, jxl…), но sharp не умеет его перекодировать
+            if (
+                err instanceof Error &&
+                /unsupported image format|input buffer/i.test(err.message)
+            ) {
+                throw new ValidationException<AvatarAdminInput>({
+                    fields: { image: ["form.file.unsupportedType"] },
+                });
+            }
+            throw err;
+        }
+    }
+
+    private async removeFiles(
+        images: { entityType: FileEntityType; filename: string }[],
+    ): Promise<void> {
+        const byFolder = new Map<string, string[]>();
+        for (const img of images) {
+            const folder = resolveFolder(img.entityType);
+            byFolder.set(folder, [
+                ...(byFolder.get(folder) ?? []),
+                img.filename,
+            ]);
+        }
+        await Promise.all(
+            [...byFolder].map(([folder, filenames]) =>
+                cleanupFiles(
+                    folder,
+                    filenames,
+                    this.logger.warn.bind(this.logger),
+                ),
+            ),
+        );
+    }
+}

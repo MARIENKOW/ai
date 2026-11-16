@@ -14,6 +14,8 @@ import {
     BLOG_BODY_MIN_LENGTH,
     BLOG_BODY_MAX_LENGTH,
     INVITATION_NOTE_MAX_LENGTH,
+    PERSONA_NAME_MAX_LENGTH,
+    PERSONA_NOTE_MAX_LENGTH,
 } from "../../form/constants";
 import { formatBytes } from "../../utils";
 
@@ -75,6 +77,14 @@ export const en: MessageStructure = {
         invitation: {
             note: {
                 max: `maximum ${INVITATION_NOTE_MAX_LENGTH} characters`,
+            },
+        },
+        persona: {
+            name: {
+                max: `maximum ${PERSONA_NAME_MAX_LENGTH} characters`,
+            },
+            note: {
+                max: `maximum ${PERSONA_NOTE_MAX_LENGTH} characters`,
             },
         },
         blog: {
