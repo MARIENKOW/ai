@@ -16,6 +16,11 @@ import {
     INVITATION_NOTE_MAX_LENGTH,
     PERSONA_NAME_MAX_LENGTH,
     PERSONA_NOTE_MAX_LENGTH,
+    DATASET_CAPTION_MAX_LENGTH,
+    DATASET_UPLOAD_MAX_FILES,
+    DATASET_MAX_IMAGES,
+    DATASET_IMAGE_MIN_SIDE,
+    DATASET_IMAGE_CONFIG,
 } from "../../form/constants";
 import { formatBytes } from "../../utils";
 
@@ -54,6 +59,11 @@ export const en: MessageStructure = {
             blogImage: {
                 tooLarge: `Maximum allowed file size: ${formatBytes(BLOG_IMAGE_CONFIG.maxFileSizeBytes)}`,
             },
+            dataset: {
+                tooLarge: `Maximum allowed file size: ${formatBytes(DATASET_IMAGE_CONFIG.maxFileSizeBytes)}`,
+                tooSmall: `Photo is smaller than ${DATASET_IMAGE_MIN_SIDE} px on the short side`,
+                tooMany: `You can upload up to ${DATASET_UPLOAD_MAX_FILES} photos at once`,
+            },
             unsupportedType: "This format is not supported",
             unreadable: "Failed to read the file",
         },
@@ -77,6 +87,12 @@ export const en: MessageStructure = {
         invitation: {
             note: {
                 max: `maximum ${INVITATION_NOTE_MAX_LENGTH} characters`,
+            },
+        },
+        dataset: {
+            full: `A set can hold up to ${DATASET_MAX_IMAGES} photos`,
+            caption: {
+                max: `maximum ${DATASET_CAPTION_MAX_LENGTH} characters`,
             },
         },
         persona: {

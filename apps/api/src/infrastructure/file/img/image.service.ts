@@ -129,6 +129,45 @@ export class ImageService {
             );
     }
 
+    // ── Delete Many ───────────────────────────────────────────────────────────
+
+    /** Удаляет картинки пачкой: сначала записи, потом файлы (ошибка с файлом — только лог) */
+    async deleteMany(ids: string[]): Promise<void> {
+        if (ids.length === 0) return;
+        const images = await this.prisma.image.findMany({
+            where: { id: { in: ids } },
+            select: { entityType: true, filename: true },
+        });
+        await this.prisma.image.deleteMany({ where: { id: { in: ids } } });
+        await this.removeFiles(images);
+    }
+
+    /**
+     * Удаляет только файлы (записи уже удалены — например, в общей транзакции
+     * вместе с персоной или набором). Файлы группируются по папкам.
+     */
+    async removeFiles(
+        images: { entityType: FileEntityType; filename: string }[],
+    ): Promise<void> {
+        const byFolder = new Map<string, string[]>();
+        for (const img of images) {
+            const folder = resolveFolder(img.entityType);
+            byFolder.set(folder, [
+                ...(byFolder.get(folder) ?? []),
+                img.filename,
+            ]);
+        }
+        await Promise.all(
+            [...byFolder].map(([folder, filenames]) =>
+                cleanupFiles(
+                    folder,
+                    filenames,
+                    this.logger.warn.bind(this.logger),
+                ),
+            ),
+        );
+    }
+
     // ── Move ──────────────────────────────────────────────────────────────────
 
     /**
@@ -229,9 +268,12 @@ export class ImageService {
             } else {
                 // webp-resize
                 filename = `${id}.webp`;
-                const result = await sharp(file.buffer)
+                const pipeline = sharp(file.buffer);
+                if (options.autoOrient) pipeline.rotate();
+                const result = await pipeline
                     .resize(options.width, options.height, {
                         fit: options.fit ?? "cover",
+                        withoutEnlargement: options.withoutEnlargement,
                     })
                     .webp({ quality: options.quality ?? 85 })
                     .toFile(path.join(folder, filename));

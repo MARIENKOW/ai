@@ -12,6 +12,7 @@ import {
     PASSWORD_MIN_LENGTH,
     PERSONA_NAME_MAX_LENGTH,
     PERSONA_NOTE_MAX_LENGTH,
+    DATASET_CAPTION_MAX_LENGTH,
 } from "./constants";
 import z from "zod";
 
@@ -94,3 +95,8 @@ export const PersonaNote = z
     .trim()
     .max(PERSONA_NOTE_MAX_LENGTH, getMessageKey("form.persona.note.max"))
     .optional();
+
+export const DatasetCaption = z
+    .string()
+    .trim()
+    .max(DATASET_CAPTION_MAX_LENGTH, getMessageKey("form.dataset.caption.max"));

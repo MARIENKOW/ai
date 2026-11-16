@@ -3,9 +3,10 @@ import { PrismaModule } from "@/infrastructure/prisma/prisma.module";
 import { ImageModule } from "@/infrastructure/file/img/image.module";
 import { PersonaController } from "@/modules/persona/persona.controller";
 import { PersonaService } from "@/modules/persona/persona.service";
+import { DatasetModule } from "@/modules/persona/dataset/dataset.module";
 
 @Module({
-    imports: [PrismaModule, ImageModule],
+    imports: [PrismaModule, ImageModule, DatasetModule],
     controllers: [PersonaController],
     providers: [PersonaService],
     exports: [PersonaService],

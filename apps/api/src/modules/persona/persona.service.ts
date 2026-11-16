@@ -8,7 +8,6 @@ import {
 import { FileEntityType, Prisma } from "@/generated/prisma";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { ImageService } from "@/infrastructure/file/img/image.service";
-import { cleanupFiles, resolveFolder } from "@/infrastructure/file/file.utils";
 import { ValidationException } from "@/common/exception/validation.exception";
 import { AdminActor, isSuperAdmin } from "@/modules/auth/auth.type";
 import { personaAccessWhere } from "@/modules/persona/persona.access";
@@ -163,7 +162,7 @@ export class PersonaService {
             this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
         ]);
 
-        await this.removeFiles(images);
+        await this.image.removeFiles(images);
     }
 
     // ── Avatar ────────────────────────────────────────────────────────────────
@@ -247,27 +246,5 @@ export class PersonaService {
             }
             throw err;
         }
-    }
-
-    private async removeFiles(
-        images: { entityType: FileEntityType; filename: string }[],
-    ): Promise<void> {
-        const byFolder = new Map<string, string[]>();
-        for (const img of images) {
-            const folder = resolveFolder(img.entityType);
-            byFolder.set(folder, [
-                ...(byFolder.get(folder) ?? []),
-                img.filename,
-            ]);
-        }
-        await Promise.all(
-            [...byFolder].map(([folder, filenames]) =>
-                cleanupFiles(
-                    folder,
-                    filenames,
-                    this.logger.warn.bind(this.logger),
-                ),
-            ),
-        );
     }
 }

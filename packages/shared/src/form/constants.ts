@@ -13,6 +13,15 @@ export const BLOG_SUBTITLE_MAX_LENGTH = 75;
 export const INVITATION_NOTE_MAX_LENGTH = 100;
 export const PERSONA_NAME_MAX_LENGTH = 50;
 export const PERSONA_NOTE_MAX_LENGTH = 500;
+export const DATASET_CAPTION_MAX_LENGTH = 2000;
+/** Фото за один запрос загрузки */
+export const DATASET_UPLOAD_MAX_FILES = 20;
+/** Фото в одном наборе (для LoRA обычно 25–40) */
+export const DATASET_MAX_IMAGES = 200;
+/** Минимум по короткой стороне — меньше для обучения бесполезно */
+export const DATASET_IMAGE_MIN_SIDE = 512;
+/** Размер копии для обучения (по длинной стороне, без увеличения) */
+export const DATASET_TRAIN_SIZE = 1024;
 export const ALLOWED_IMAGE_MIME_TYPES = [
     // Основные
     "image/jpeg",
@@ -46,6 +55,17 @@ export const AVATAR_CONFIG: ImageValidationConfig = {
 export const BLOG_IMAGE_CONFIG: ImageValidationConfig = {
     maxFileSizeBytes: 50 * 1024 * 1024, // 50MB
     allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES,
+};
+/** Фото датасета — только растровые форматы, которые sharp перекодирует для обучения */
+export const DATASET_IMAGE_CONFIG: ImageValidationConfig = {
+    maxFileSizeBytes: 50 * 1024 * 1024, // 50MB
+    allowedMimeTypes: [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/avif",
+        "image/tiff",
+    ],
 };
 
 export const ALLOWED_VIDEO_MIME_TYPES = [

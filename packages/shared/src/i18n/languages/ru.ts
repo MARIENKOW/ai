@@ -15,6 +15,11 @@ import {
     INVITATION_NOTE_MAX_LENGTH,
     PERSONA_NAME_MAX_LENGTH,
     PERSONA_NOTE_MAX_LENGTH,
+    DATASET_CAPTION_MAX_LENGTH,
+    DATASET_UPLOAD_MAX_FILES,
+    DATASET_MAX_IMAGES,
+    DATASET_IMAGE_MIN_SIDE,
+    DATASET_IMAGE_CONFIG,
 } from "../../form/constants";
 import { formatBytes } from "../../utils";
 
@@ -53,6 +58,11 @@ export const ru = {
             blogImage: {
                 tooLarge: `Максимально допустимый размер файла: ${formatBytes(BLOG_IMAGE_CONFIG.maxFileSizeBytes)}`,
             },
+            dataset: {
+                tooLarge: `Максимально допустимый размер файла: ${formatBytes(DATASET_IMAGE_CONFIG.maxFileSizeBytes)}`,
+                tooSmall: `Фото меньше ${DATASET_IMAGE_MIN_SIDE} px по короткой стороне`,
+                tooMany: `За один раз можно загрузить до ${DATASET_UPLOAD_MAX_FILES} фото`,
+            },
             unsupportedType: "Данный формат не поддерживается",
             unreadable: "Не удалось прочитать файл",
         },
@@ -76,6 +86,12 @@ export const ru = {
         invitation: {
             note: {
                 max: `максимум ${INVITATION_NOTE_MAX_LENGTH} символов`,
+            },
+        },
+        dataset: {
+            full: `В наборе максимум ${DATASET_MAX_IMAGES} фото`,
+            caption: {
+                max: `максимум ${DATASET_CAPTION_MAX_LENGTH} символов`,
             },
         },
         persona: {

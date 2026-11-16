@@ -158,6 +158,13 @@ export const ENDPOINT = {
     personas: {
         path: "personas",
         avatar: { path: "avatar" },
+        datasets: {
+            path: "datasets",
+            images: {
+                path: "images",
+                order: { path: "order" },
+            },
+        },
     },
     resetPasswordToken: {
         path: "reset-password-token",
