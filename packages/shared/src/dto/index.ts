@@ -12,7 +12,7 @@ export * from "./AdminInvitationDto";
 export * from "./AdminInvitationAcceptDto";
 export * from "./AdminManagementDto";
 export * from "./UserManagementDto";
-export * from "./GenerationJobDto";
+export * from "./TaskDto";
 export * from "./AiModelDto";
 export * from "./PersonaDto";
 export * from "./PersonaDatasetDto";

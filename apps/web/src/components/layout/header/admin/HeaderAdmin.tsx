@@ -8,6 +8,7 @@ import { getTranslations } from "next-intl/server";
 import { FULL_PATH_ROUTE, ROUTE } from "@myorg/shared/route";
 import AuthNavigationAdmin from "@/components/features/auth/admin/AuthNavigation.admin";
 import { getAdminAuth } from "@/utils/cache/admin.cache.me";
+import { TaskIndicator } from "@/components/task/TaskIndicator";
 
 export default async function HeaderAdmin() {
     const t = await getTranslations();
@@ -40,6 +41,7 @@ export default async function HeaderAdmin() {
                         <Box />
                     )}
                     <Box alignItems={"center"} display={"flex"} gap={1}>
+                        {admin && <TaskIndicator />}
                         <ThemeChange serverMode={mode} />
                         <LanguageChange />
                         <AuthNavigationAdmin />

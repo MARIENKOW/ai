@@ -1,0 +1,59 @@
+// Задача — любая долгая операция (генерация, подписи, обучение, копирование…).
+// БД — источник правды о статусе; BullMQ только запускает. Подробно — docs/ai-platform.md, раздел 8.
+model Task {
+    id     String     @id @default(uuid())
+    type   TaskType
+    status TaskStatus @default(QUEUED)
+
+    ownerId String
+    owner   Admin  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+    // Персона, к которой относится задача (если есть) — для показа и защиты от удаления
+    personaId String?
+    persona   Persona? @relation(fields: [personaId], references: [id], onDelete: SetNull)
+
+    // Параметры запуска (проверены схемой обработчика) и результат
+    params Json
+    result Json?
+
+    // Ход выполнения: 0–100, этап — ключ перевода + параметры («Шаг {current} из {total}»)
+    progress    Int     @default(0)
+    stage       String?
+    stageParams Json?
+    // Ошибка: ключ перевода (tasks.error.*) или текст — для человека
+    error       String?
+    // «Сырая» ошибка для разбора: name, message, code, stack, этап, прогресс (только SUPERADMIN)
+    errorData   Json?
+
+    attempts        Int       @default(0)
+    // Отмена запрошена — обработчик увидит это при следующем пульсе
+    cancelRequested Boolean   @default(false)
+    // Пульс выполняющей задачи; давно не обновлялся — задача прервана (упал процесс)
+    heartbeatAt     DateTime?
+
+    // «Повторить» создаёт новую задачу со ссылкой на исходную
+    retryOfId String?
+
+    createdAt  DateTime  @default(now())
+    startedAt  DateTime?
+    finishedAt DateTime?
+    updatedAt  DateTime  @updatedAt
+
+    @@index([ownerId, status])
+    @@index([personaId, status])
+    @@index([status, heartbeatAt])
+    @@map("tasks")
+}
+
+enum TaskType {
+    DEMO // тестовая задача: проверка системы задач без GPU (только SUPERADMIN)
+}
+
+enum TaskStatus {
+    QUEUED      // в очереди
+    RUNNING     // выполняется
+    SUCCEEDED   // готово
+    FAILED      // ошибка
+    CANCELLED   // отменена
+    INTERRUPTED // прервана (процесс упал / перезапуск) — можно повторить
+}

@@ -5,6 +5,7 @@ import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import PeopleIcon from "@mui/icons-material/People";
 import HubOutlinedIcon from "@mui/icons-material/HubOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import { TasksNavIcon } from "@/components/task/TasksNavIcon";
 import { AdminDto } from "@myorg/shared/dto";
 
 export const NAV_GROUPS: (role: AdminDto["role"]) => NavGroup[] = (role) => [
@@ -25,6 +26,15 @@ export const NAV_GROUPS: (role: AdminDto["role"]) => NavGroup[] = (role) => [
                     safe: [FULL_PATH_ROUTE.admin.personas.path],
                 },
                 icon: <GroupsOutlinedIcon />,
+            },
+            {
+                label: "pages.admin.tasks.name",
+                href: FULL_PATH_ROUTE.admin.tasks.path,
+                activeLink: {
+                    safe: [FULL_PATH_ROUTE.admin.tasks.path],
+                },
+                // Иконка со счётчиком задач в работе
+                icon: <TasksNavIcon />,
             },
         ],
     },

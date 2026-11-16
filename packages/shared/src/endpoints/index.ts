@@ -146,8 +146,13 @@ export const ENDPOINT = {
             upload: { path: "upload" },
         },
     },
-    generation: {
-        path: "generation",
+    tasks: {
+        path: "tasks",
+        activeCount: { path: "active-count" },
+        events: { path: "events" },
+        cancel: { path: "cancel" },
+        retry: { path: "retry" },
+        demo: { path: "demo" },
     },
     aiModels: {
         path: "ai-models",

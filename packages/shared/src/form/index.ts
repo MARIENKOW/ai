@@ -24,6 +24,7 @@ export * from "./schema/persona/PersonaSchema";
 export * from "./schema/persona/PersonaDatasetSchema";
 export * from "./schema/persona/PersonaModelSchema";
 export * from "./schema/persona/AppearanceSchema";
+export * from "./schema/task/TaskSchema";
 
 export * from "./types";
 export * from "./constants";

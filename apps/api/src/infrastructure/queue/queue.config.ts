@@ -2,7 +2,8 @@ import { DefaultJobOptions } from "bullmq";
 
 /** Имена очередей — единственный источник правды. Используются в registerQueue / @Processor / @InjectQueue */
 export const QUEUE = {
-    GENERATION: "generation",
+    /** Все долгие задачи (modules/task): генерация, подписи, обучение… */
+    TASKS: "tasks",
 } as const;
 
 export type QueueName = (typeof QUEUE)[keyof typeof QUEUE];

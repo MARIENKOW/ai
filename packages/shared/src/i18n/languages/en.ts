@@ -262,6 +262,54 @@ export const en: MessageStructure = {
                     name: "Sessions",
                 },
             },
+            tasks: {
+                name: "Tasks",
+                subtitle: "Everything long — generation, captions, training — runs as tasks: you can watch, cancel and retry them.",
+                empty: "No tasks yet",
+                emptyFiltered: "No tasks with this status",
+                filter: {
+                    all: "All",
+                    active: "Active",
+                    SUCCEEDED: "Done",
+                    FAILED: "Failed",
+                    CANCELLED: "Cancelled",
+                    INTERRUPTED: "Interrupted",
+                },
+                actions: {
+                    cancel: "Cancel",
+                    retry: "Retry",
+                    cancelTitle: "Cancel the task?",
+                    cancelHint: "What has already been done will be kept.",
+                },
+                card: {
+                    created: "Created {time}",
+                    finished: "Finished {time}",
+                    took: "Took {duration}",
+                    attempt: "Attempt {count}",
+                    cancelling: "Cancelling…",
+                    retryOf: "retry",
+                    live: "Live updates",
+                    offline: "No connection — updates paused",
+                },
+                demo: {
+                    button: "Test task",
+                    title: "Run a test task",
+                    hint: "Checks the task system without a GPU: progress, cancel, error, interruption on restart.",
+                    duration: "Duration, sec",
+                    fail: "Fail halfway (check the error)",
+                    run: "Run",
+                },
+                indicator: {
+                    active: "Active tasks: {count}",
+                    none: "No active tasks",
+                    all: "All tasks",
+                },
+                feedback: {
+                    cancelRequested: "Cancellation requested",
+                    retried: "Task restarted",
+                    demoStarted: "Test task started",
+                },
+            },
             personas: {
                 name: "Personas",
                 empty: "No personas yet",
@@ -557,6 +605,8 @@ export const en: MessageStructure = {
                 },
                 deleteWarning:
                     "All photos, sets and models of this persona will be deleted. This cannot be undone.",
+                activeTasks:
+                    "Tasks are running for this persona. Wait for them to finish or cancel them on the “Tasks” page.",
                 feedback: {
                     created: "Persona “{name}” created",
                     deleted: "Persona deleted",
@@ -645,8 +695,7 @@ export const en: MessageStructure = {
                 lastLogin: "Login {time}",
                 joined: "Joined {time}",
                 noSessions: "No active sessions",
-                deleteWarning:
-                    "All of this administrator's personas ({count}) will be deleted too — photos, sets and models. This cannot be undone.",
+                deleteWarning: "All of this administrator's personas ({count}) will be deleted too — photos, sets and models — and their tasks stopped. This cannot be undone.",
                 deleteWarningEmpty: "This cannot be undone.",
                 personas: "Personas ({count})",
                 actions: {
@@ -1008,6 +1057,39 @@ export const en: MessageStructure = {
             title: "Confirm action",
         },
     },
+    tasks: {
+        type: {
+            DEMO: "Test task",
+        },
+        status: {
+            QUEUED: "Queued",
+            RUNNING: "Running",
+            SUCCEEDED: "Done",
+            FAILED: "Failed",
+            CANCELLED: "Cancelled",
+            INTERRUPTED: "Interrupted",
+        },
+        stage: {
+            preparing: "Preparing",
+            step: "Step {current} of {total}",
+        },
+        error: {
+            interrupted: "The task was interrupted: the server restarted or crashed. You can retry it.",
+            unknownType: "Unknown task type",
+            invalidParams: "Invalid task parameters",
+            queueUnavailable: "The task queue is unavailable (Redis). Try again later.",
+            failed: "The task could not be completed",
+            demoFail: "Test error: the demo failed halfway, as requested",
+            notActive: "The task has already finished",
+            notRetryable: "This task cannot be retried",
+        },
+        notify: {
+            SUCCEEDED: "“{type}” — done",
+            FAILED: "“{type}” — failed",
+            INTERRUPTED: "“{type}” — interrupted",
+            open: "Open",
+        },
+    },
     common: {
         cancel: "Cancel",
         update: "Update",
@@ -1020,6 +1102,12 @@ export const en: MessageStructure = {
         resetFilters: "Reset filters",
         sortNewest: "Newest first",
         sortOldest: "Oldest first",
+        errorData: {
+            button: "Error details",
+            title: "Error details",
+            copy: "Copy",
+            copied: "Copied",
+        },
     },
     uploader: {
         openQueue: "Open upload queue",

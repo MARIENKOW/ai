@@ -4,6 +4,7 @@ import type {
     ImageParams,
     InvitationParams,
     PersonaParams,
+    TaskParams,
     UserParams,
     VideoParams,
 } from "@/lib/tanstack/listDefaults";
@@ -81,4 +82,12 @@ export const datasetKeys = {
 
 export const personaModelKeys = {
     all: (personaId: string) => ["persona-models", personaId] as const,
+};
+
+export const taskKeys = {
+    all: ["tasks"] as const,
+    lists: () => [...taskKeys.all, "list"] as const,
+    list: (params: TaskParams) => [...taskKeys.lists(), params] as const,
+    detail: (id: string) => [...taskKeys.all, "detail", id] as const,
+    activeCount: () => [...taskKeys.all, "active-count"] as const,
 };

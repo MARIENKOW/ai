@@ -19,7 +19,7 @@ import { AdminInvitationModule } from "@/modules/admin/invitation/adminInvitatio
 import { AdminManagementModule } from "@/modules/admin/management/adminManagement.module";
 import { UserManagementModule } from "@/modules/admin/userManagement/userManagement.module";
 import { QueueModule } from "@/infrastructure/queue/queue.module";
-import { GenerationModule } from "@/modules/generation/generation.module";
+import { TaskModule } from "@/modules/task/task.module";
 import { AiModelsModule } from "@/modules/ai-models/ai-models.module";
 import { PersonaModule } from "@/modules/persona/persona.module";
 @Module({
@@ -38,7 +38,7 @@ import { PersonaModule } from "@/modules/persona/persona.module";
         BlogVideoModule,
         BlogModule,
         QueueModule,
-        GenerationModule,
+        TaskModule,
         AiModelsModule,
         PersonaModule,
         I18nModule.forRoot({

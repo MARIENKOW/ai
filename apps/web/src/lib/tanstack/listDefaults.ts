@@ -92,3 +92,18 @@ export const defaultPersonaParams: PersonaParams = {
     query: "",
     ownerId: "",
 };
+
+// --- Tasks ---
+export type TaskParams = Pagination & {
+    status:
+        | "all"
+        | "active"
+        | "SUCCEEDED"
+        | "FAILED"
+        | "CANCELLED"
+        | "INTERRUPTED";
+};
+export const defaultTaskParams: TaskParams = {
+    page: 1,
+    status: "all",
+};

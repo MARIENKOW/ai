@@ -13,6 +13,9 @@ import PersonaService from "@/services/persona/persona.service";
 import { $apiAdminClient } from "@/utils/api/admin/fetch.admin.client";
 import { errorHandler } from "@/helpers/error/error.handler.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
+import { snackbarWarning } from "@/utils/snackbar/snackbar.warning";
+import { isApiErrorResponse } from "@/helpers/error/error.type.helper";
+import { HTTP_STATUSES } from "@myorg/shared/http";
 
 const service = new PersonaService($apiAdminClient);
 
@@ -89,7 +92,18 @@ export function useDeletePersona() {
             queryClient.removeQueries({ queryKey: personaKeys.detail(id) });
             snackbarSuccess(t("pages.admin.personas.feedback.deleted"));
         },
-        onError: (error) => errorHandler({ error, t }),
+        onError: (error) => {
+            // По персоне идут задачи — объясняем, что делать
+            if (
+                isApiErrorResponse(error) &&
+                (error as unknown as { status: number }).status ===
+                    HTTP_STATUSES.Conflict.status
+            ) {
+                snackbarWarning(t("pages.admin.personas.activeTasks"));
+                return;
+            }
+            errorHandler({ error, t });
+        },
         onSettled: () => sync(),
     });
 }

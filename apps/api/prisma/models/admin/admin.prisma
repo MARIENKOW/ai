@@ -24,6 +24,7 @@ model Admin {
   changePasswordCode      ChangePasswordCodeAdmin?
   resetPasswordToken      ResetPasswordTokenAdmin?
   personas      Persona[]
+  tasks         Task[]
 
   @@map("admins")
 }

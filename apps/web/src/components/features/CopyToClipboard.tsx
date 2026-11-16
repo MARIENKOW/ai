@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import CheckIcon from "@mui/icons-material/Check";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
+import { copyText } from "@/utils/clipboard/copyText";
 import { StyledOutlinedInput } from "@/components/ui/StyledOutlinedInput";
 import { StyledIconButton } from "@/components/ui/StyledIconButton";
 
@@ -27,24 +28,7 @@ export function CopyToClipboard({ value, successMessage, disabled }: Props) {
     const handleCopy = async () => {
         if (!value || disabled) return;
 
-        try {
-            await navigator.clipboard.writeText(value);
-        } catch {
-            // Fallback for HTTP or browsers without clipboard API
-            try {
-                const ta = document.createElement("textarea");
-                ta.value = value;
-                ta.style.position = "fixed";
-                ta.style.opacity = "0";
-                document.body.appendChild(ta);
-                ta.focus();
-                ta.select();
-                document.execCommand("copy");
-                document.body.removeChild(ta);
-            } catch {
-                return; // Copying genuinely failed — don't show success
-            }
-        }
+        if (!(await copyText(value))) return; // Copying genuinely failed — don't show success
 
         setCopied(true);
         snackbarSuccess(successMessage);

@@ -14,6 +14,7 @@ import { ImageService } from "@/infrastructure/file/img/image.service";
 import { ValidationException } from "@/common/exception/validation.exception";
 import { AdminActor, isSuperAdmin } from "@/modules/auth/auth.type";
 import { personaAccessWhere } from "@/modules/persona/persona.access";
+import { TaskService } from "@/modules/task/task.service";
 import {
     PERSONA_AVATAR_PROCESSING,
     PERSONA_SORT_FIELDS,
@@ -50,6 +51,7 @@ export class PersonaService {
     constructor(
         private prisma: PrismaService,
         private image: ImageService,
+        private tasks: TaskService,
     ) {}
 
     // ── Read ──────────────────────────────────────────────────────────────────
@@ -131,8 +133,12 @@ export class PersonaService {
         return this.get(actor, id);
     }
 
+    /** Пока по персоне идут задачи (генерация, обучение…), удалять нельзя — 409 */
     async delete(actor: AdminActor, id: string): Promise<void> {
         await this.find(actor, id);
+        if (await this.tasks.hasActiveForPersona(id)) {
+            throw new ConflictException("persona.activeTasks");
+        }
         await this.deletePersonas([id]);
     }
 
@@ -141,6 +147,8 @@ export class PersonaService {
      * Без этого relationMode="prisma" удалил бы строки каскадом, а файлы остались бы на диске.
      */
     async deleteAllOfOwner(ownerId: string): Promise<void> {
+        // Сначала останавливаем его задачи — иначе они писали бы в удалённые персоны
+        await this.tasks.cancelAllOfOwner(ownerId);
         const personas = await this.prisma.persona.findMany({
             where: { ownerId },
             select: { id: true },
@@ -160,14 +168,21 @@ export class PersonaService {
 
         const newImage = await this.uploadAvatar(file);
 
+        // Привязываем, только если обложка не сменилась с момента чтения: иначе при двух
+        // почти одновременных сменах один новый файл остался бы без ссылки
+        let count: number;
         try {
-            await this.prisma.persona.update({
-                where: { id },
+            ({ count } = await this.prisma.persona.updateMany({
+                where: { id, avatarId: persona.avatarId },
                 data: { avatarId: newImage.id },
-            });
+            }));
         } catch (error) {
             await this.image.delete(newImage.id);
             throw error;
+        }
+        if (count === 0) {
+            await this.image.delete(newImage.id);
+            throw new ConflictException("persona.avatarConflict");
         }
 
         if (persona.avatarId) {
