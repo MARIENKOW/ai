@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "@/i18n/navigation";
+import { personaTabHref } from "@/components/persona/PersonaTabs";
 import {
     Badge,
     Box,
@@ -33,6 +35,7 @@ import { PersonaFiltersDrawer } from "@/app/[locale]/(admin)/(dashboard)/(dashbo
 
 export default function PersonasComponent() {
     const t = useTranslations();
+    const router = useRouter();
     const { page, setPage, filters, setFilter, resetFilters } =
         useUrlListState(defaultPersonaParams);
     const { data, isFetching, error, refetch } = usePersonas({
@@ -170,7 +173,10 @@ export default function PersonasComponent() {
                     {t("pages.admin.personas.form.title")}
                 </DialogTitle>
                 <DialogContent sx={{ pt: "7px !important" }}>
-                    <PersonaCreateForm onCancel={() => setCreateOpen(false)} />
+                    <PersonaCreateForm
+                        onCancel={() => setCreateOpen(false)}
+                        onCreated={(p) => router.push(personaTabHref(p.id))}
+                    />
                 </DialogContent>
             </StyledDialog>
         </Box>

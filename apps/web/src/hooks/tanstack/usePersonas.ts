@@ -20,3 +20,13 @@ export function usePersonas(params: PersonaParams) {
         placeholderData: (prev) => prev,
     });
 }
+
+/** Одна персона — шапка и вкладки страницы персоны */
+export function usePersona(id: string) {
+    return useQuery({
+        queryKey: personaKeys.detail(id),
+        queryFn: () => service.get(id).then((r) => r.data),
+        // 404/403 повторять бессмысленно
+        retry: false,
+    });
+}

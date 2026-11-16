@@ -257,6 +257,27 @@ export const en: MessageStructure = {
                 copy: "copy",
                 owner: "Admin: {email}",
                 noNote: "No note",
+                page: {
+                    tabs: {
+                        overview: "Overview",
+                        photos: "Photos",
+                        models: "Models",
+                    },
+                    notFound: "Persona not found or you have no access to it",
+                    backToList: "Back to personas",
+                    avatar: "Avatar",
+                    avatarHint: "Persona cover in the list. Square, cropped to the center.",
+                    details: "Details",
+                    summary: "Summary",
+                    createdAt: "Created",
+                    updatedAt: "Updated",
+                    save: "Save",
+                    saved: "Changes saved",
+                    conflict:
+                        "The persona was changed in another window or by another administrator. Load fresh data and try again.",
+                    reload: "Load fresh data",
+                    soon: "This section is coming soon",
+                },
                 filter: {
                     sortBy: "Sort by",
                     createdAt: "Date created",
