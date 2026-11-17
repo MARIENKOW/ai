@@ -100,6 +100,12 @@ export const en: MessageStructure = {
             countRange: `from 1 to ${GENERATE_MAX_COUNT}`,
             noModel: "No model for photo generation",
         },
+        augment: {
+            referencesRequired: "Select at least one photo",
+            referencesMax: "No more than 4 photos at a time",
+            noModel:
+                "No model for “Augment” — enable FLUX 3 Image Klein or Fibo 2.0 Edit Turbo in “Base models”",
+        },
         describe: {
             noModel:
                 "No model for describing photos — enable Florence-2 PromptGen in “Base models”",
@@ -1254,6 +1260,7 @@ export const en: MessageStructure = {
             datasetGone: "The set was deleted — generation stopped",
             datasetFull: "The set is full — generation stopped, finished photos were kept",
             noImages: "ComfyUI finished but returned no image",
+            referenceGone: "A reference photo was deleted — “Augment” stopped, finished photos are kept",
             noText: "ComfyUI finished but returned no description text",
             nothingToDescribe: "Nothing to describe: all selected photos already have a caption",
             notSkippable: "This task cannot be changed item by item",

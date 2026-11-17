@@ -1,6 +1,7 @@
 import z from "zod";
 import { DatasetCaption, PersonaName, PersonaNote } from "../../fields";
 import {
+    AUGMENT_MAX_REFERENCES,
     DATASET_MAX_IMAGES,
     DESCRIBE_MODES,
     GENERATE_DEFAULT_SIZE,
@@ -85,11 +86,40 @@ export type GenerateDatasetImagesDtoOutput = z.infer<
     typeof GenerateDatasetImagesSchema
 >;
 
-/** Параметры задачи генерации: набор и модель уже выбраны и проверены */
+/** Фото-референсы «Дополнить»: фото этого набора, без повторов */
+const ReferenceIds = z
+    .array(z.uuid())
+    .min(1, "form.augment.referencesRequired")
+    .max(AUGMENT_MAX_REFERENCES, "form.augment.referencesMax")
+    .refine((ids) => new Set(ids).size === ids.length);
+
+/**
+ * «Дополнить»: новые фото той же персоны по 1–4 её фото (модель правки по фото).
+ * Размер — как у первого референса (≈1 Мп), негатива нет (distilled-модели).
+ */
+export const AugmentDatasetImagesSchema = GenerateDatasetImagesSchema.omit({
+    negativePrompt: true,
+    size: true,
+}).extend({
+    referenceIds: ReferenceIds,
+});
+
+export type AugmentDatasetImagesDtoInput = z.input<
+    typeof AugmentDatasetImagesSchema
+>;
+export type AugmentDatasetImagesDtoOutput = z.infer<
+    typeof AugmentDatasetImagesSchema
+>;
+
+/**
+ * Параметры задачи генерации: набор и модель уже выбраны и проверены.
+ * referenceIds — «Дополнить» (модель правки по фото, фото помечаются AUGMENTED)
+ */
 export const GenerateDatasetImagesTaskParamsSchema =
     GenerateDatasetImagesSchema.extend({
         datasetId: z.uuid(),
         modelId: z.string().min(1),
+        referenceIds: ReferenceIds.optional(),
     });
 
 export type GenerateDatasetImagesTaskParams = z.infer<

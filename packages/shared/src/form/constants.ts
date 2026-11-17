@@ -48,6 +48,8 @@ export const GENERATE_DEFAULT_SIZE: GenerateSize = "portrait";
  * prompt — промпт для «Сгенерировать по описанию»
  */
 export const DESCRIBE_MODES = ["caption", "prompt"] as const;
+/** «Дополнить»: сколько фото-референсов за раз (модели правки принимают больше, но память Mac — нет) */
+export const AUGMENT_MAX_REFERENCES = 4;
 export type DescribeMode = (typeof DESCRIBE_MODES)[number];
 export const ALLOWED_IMAGE_MIME_TYPES = [
     // Основные

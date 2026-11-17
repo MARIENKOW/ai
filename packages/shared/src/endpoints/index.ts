@@ -175,6 +175,7 @@ export const ENDPOINT = {
             path: "datasets",
             generate: { path: "generate" },
             describe: { path: "describe" },
+            augment: { path: "augment" },
             images: {
                 path: "images",
                 order: { path: "order" },

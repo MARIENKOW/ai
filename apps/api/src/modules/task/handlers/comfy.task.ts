@@ -1,9 +1,15 @@
+import { extname } from "node:path";
 import {
     ComfyUiLostError,
     ComfyUiUnavailableError,
 } from "@/infrastructure/comfyui/comfyui.error";
 import { ComfyUiService } from "@/infrastructure/comfyui/comfyui.service";
-import { ComfyConnection } from "@/infrastructure/comfyui/comfyui.types";
+import {
+    ComfyConnection,
+    ComfyRunOptions,
+} from "@/infrastructure/comfyui/comfyui.types";
+import { ImageService } from "@/infrastructure/file/img/image.service";
+import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import {
     TaskCancelledError,
     TaskContext,
@@ -85,4 +91,36 @@ export function toComfyTaskError(
         return new TaskError("tasks.error.engineRestarted", { cause: error });
     }
     return new TaskError("tasks.error.failed", { cause: error });
+}
+
+/**
+ * Загрузить фото набора в ComfyUI (копию для обучения, её нет — оригинал); имя для Load Image.
+ * Фото удалено — null. ComfyUI не отвечает — те же попытки переподключения.
+ * prefix — чтобы файлы разных задач не путались в папке input ComfyUI (перезаписываются).
+ */
+export async function uploadDatasetImage(
+    deps: { prisma: PrismaService; image: ImageService; comfy: ComfyUiService },
+    imageId: string,
+    prefix: string,
+    options: ComfyRunOptions,
+): Promise<string | null> {
+    const row = await deps.prisma.datasetImage.findUnique({
+        where: { id: imageId },
+        select: { originalId: true, trainId: true },
+    });
+    if (!row) return null;
+    const file = await deps.image
+        .readFile(row.trainId ?? row.originalId)
+        .catch(() => null);
+    if (!file) return null;
+    const name = `${prefix}-${imageId}${extname(file.filename)}`;
+    const upload = async () =>
+        (await deps.comfy.uploadImage(file.buffer, name, options.signal)).name;
+    try {
+        return await upload();
+    } catch (error) {
+        if (!(error instanceof ComfyUiUnavailableError)) throw error;
+        await deps.comfy.ensureOnline(options);
+        return upload();
+    }
 }

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { randomInt } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@/generated/prisma";
@@ -12,7 +13,10 @@ import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { AiModelsService } from "@/modules/ai-models/ai-models.service";
 import { getModel } from "@/modules/ai-models/registry";
 import { ModelDefinition } from "@/modules/ai-models/registry/types";
-import { buildWorkflow } from "@/modules/ai-models/registry/workflow";
+import {
+    boundValues,
+    buildWorkflow,
+} from "@/modules/ai-models/registry/workflow";
 import {
     addDatasetImages,
     bufferAsUpload,
@@ -28,6 +32,7 @@ import {
     assertComfyOnline,
     connectionStage,
     toComfyTaskError,
+    uploadDatasetImage,
     waitComfyOnline,
 } from "@/modules/task/handlers/comfy.task";
 import { DatasetImageGenerationDto } from "@myorg/shared/dto";
@@ -65,6 +70,18 @@ const asResult = (value: unknown): GenerateDatasetImagesResult | null => {
                 ? r.pending
                 : undefined,
     };
+};
+
+/** Ширина и высота готовой картинки (не вышло — null, возьмём размер из параметров) */
+const imageSize = async (
+    buffer: Buffer,
+): Promise<{ width: number; height: number } | null> => {
+    try {
+        const { width, height } = await sharp(buffer).metadata();
+        return width && height ? { width, height } : null;
+    } catch {
+        return null;
+    }
 };
 
 /** seed ComfyUI — до 2^53, но для читаемости и совместимости хватит 2^31 */
@@ -119,9 +136,15 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
             stage: previous ? "tasks.stage.resuming" : "tasks.stage.checking",
         });
 
-        const model = await this.checkModel(params.modelId);
+        // «Дополнить»: новые фото той же персоны по её фото (модель правки по фото)
+        const augment = (params.referenceIds?.length ?? 0) > 0;
+        const model = await this.checkModel(params.modelId, augment);
         await waitComfyOnline(this.comfy, ctx);
-        const fullPrompt = await this.composePrompt(ctx);
+        const fullPrompt = await this.composePrompt(ctx, model);
+        // Референсы загружаем в ComfyUI один раз на запуск (после перезапуска API — снова)
+        const references = augment
+            ? await this.uploadReferences(params.referenceIds ?? [], ctx)
+            : [];
         const { width, height } = GENERATE_SIZES[params.size];
         const steps = this.defaultSteps(model);
         // Негатив — только если модель его учитывает; иначе в воркфлоу остаётся значение из файла
@@ -205,14 +228,19 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
                     }
                 }
                 run ??= await this.comfy.run(
-                    buildWorkflow(model, {
-                        prompt: fullPrompt,
-                        ...(negativePrompt && { negativePrompt }),
-                        width,
-                        height,
-                        seed,
-                        batchSize: 1,
-                    }),
+                    buildWorkflow(
+                        model,
+                        // У моделей правки нет размера (как у референса) — подставляем только привязанное
+                        boundValues(model, {
+                            prompt: fullPrompt,
+                            ...(negativePrompt && { negativePrompt }),
+                            width,
+                            height,
+                            seed,
+                            batchSize: 1,
+                        }),
+                        references,
+                    ),
                     options,
                 );
                 if (run.images.length === 0) {
@@ -229,24 +257,28 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
                 unsubscribe();
             }
 
+            // У «Дополнить» размер задаёт модель (как у референса) — берём из готового фото
+            const size = augment ? await imageSize(buffer) : null;
             const generation: DatasetImageGenerationDto = {
                 prompt: params.prompt,
                 fullPrompt,
                 negativePrompt,
                 modelId: model.id,
                 seed,
-                width,
-                height,
+                width: size?.width ?? width,
+                height: size?.height ?? height,
                 steps,
                 taskId: ctx.taskId,
+                referenceIds: params.referenceIds ?? [],
             };
+            const kind = augment ? "augmented" : "generated";
             const [saved] = await addDatasetImages(
                 this.prisma,
                 this.image,
                 params.datasetId,
-                [bufferAsUpload(buffer, `generated-${seed}.png`, "image/png")],
+                [bufferAsUpload(buffer, `${kind}-${seed}.png`, "image/png")],
                 {
-                    source: "GENERATED",
+                    source: augment ? "AUGMENTED" : "GENERATED",
                     generation: generation as unknown as Prisma.InputJsonObject,
                 },
             ).catch((error: unknown) => {
@@ -268,12 +300,24 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
 
     // ── Private ───────────────────────────────────────────────────────────────
 
-    /** Модель есть, подключена к ComfyUI, включена и запускается на этом железе */
-    private async checkModel(modelId: string): Promise<ModelDefinition> {
+    /**
+     * Модель есть, подключена к ComfyUI, включена и запускается на этом железе.
+     * «Дополнить» — модель правки по фото (IMAGE_EDIT с референсами)
+     */
+    private async checkModel(
+        modelId: string,
+        augment: boolean,
+    ): Promise<ModelDefinition> {
         const model = getModel(modelId);
+        const connected = augment
+            ? !!model?.workflow?.references
+            : !!model?.workflow;
         if (
-            !model?.workflow ||
-            !(await this.aiModels.isAvailable(modelId, ["TEXT_TO_IMAGE"]))
+            !model ||
+            !connected ||
+            !(await this.aiModels.isAvailable(modelId, [
+                augment ? "IMAGE_EDIT" : "TEXT_TO_IMAGE",
+            ]))
         ) {
             throw new TaskError("tasks.error.modelUnavailable", {
                 details: { modelId },
@@ -282,11 +326,15 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
         return model;
     }
 
-    /** Текст пользователя + паспорт внешности персоны (если отмечено и заполнен) */
-    private async composePrompt({
-        params,
-        personaId,
-    }: TaskContext<GenerateDatasetImagesTaskParams>): Promise<string> {
+    /**
+     * Текст пользователя + паспорт внешности персоны (если отмечено и заполнен).
+     * «Дополнить»: в начале — ссылка на фото-референсы в формате модели (<ref_image_0> / <image_1>),
+     * в конце — просьба сохранить лицо, волосы и фигуру
+     */
+    private async composePrompt(
+        { params, personaId }: TaskContext<GenerateDatasetImagesTaskParams>,
+        model: ModelDefinition,
+    ): Promise<string> {
         const dataset = await this.prisma.personaDataset.findUnique({
             where: { id: params.datasetId },
             select: { persona: { select: { id: true, appearance: true } } },
@@ -297,7 +345,51 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
         const passport = params.usePassport
             ? buildAppearancePrompt(parseAppearance(dataset.persona.appearance))
             : "";
-        return [params.prompt.trim(), passport].filter(Boolean).join(", ");
+        const text = [params.prompt.trim(), passport]
+            .filter(Boolean)
+            .join(", ");
+        const spec = model.workflow?.references;
+        const count = params.referenceIds?.length ?? 0;
+        if (!spec || count === 0) return text;
+        const refs = Array.from({ length: count }, (_, i) => spec.token(i));
+        return [
+            `The same person as in ${refs.join(" and ")}.`,
+            // Точка между сценой и просьбой — иначе фразы слипаются
+            `${text.replace(/[\s.,;]+$/, "")}.`,
+            "Keep the face, hair and body exactly the same as in the reference.",
+        ].join(" ");
+    }
+
+    /** Фото-референсы → ComfyUI; удалили — «Дополнить» не продолжить */
+    private async uploadReferences(
+        ids: string[],
+        ctx: TaskContext<GenerateDatasetImagesTaskParams>,
+    ): Promise<string[]> {
+        const names: string[] = [];
+        for (const id of ids) {
+            try {
+                const name = await uploadDatasetImage(
+                    {
+                        prisma: this.prisma,
+                        image: this.image,
+                        comfy: this.comfy,
+                    },
+                    id,
+                    "ref",
+                    { signal: ctx.signal, onProbe: ctx.onProbe },
+                );
+                if (!name) {
+                    throw new TaskError("tasks.error.referenceGone", {
+                        details: { imageId: id },
+                    });
+                }
+                names.push(name);
+            } catch (error) {
+                if (ctx.signal.aborted) throw new TaskCancelledError();
+                throw toComfyTaskError(this.comfy, error);
+            }
+        }
+        return names;
     }
 
     /** Место в наборе — перед каждым фото (пока шла генерация, туда могли загрузить) */

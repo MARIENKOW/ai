@@ -1,0 +1,110 @@
+{
+    "3": {
+        "inputs": {
+            "text": "blurry, low quality, deformed",
+            "clip": [
+                "7",
+                0
+            ]
+        },
+        "class_type": "CLIPTextEncode"
+    },
+    "4": {
+        "inputs": {
+            "vae_name": "ae.safetensors"
+        },
+        "class_type": "VAELoader"
+    },
+    "5": {
+        "inputs": {
+            "width": 832,
+            "height": 1216,
+            "batch_size": 1
+        },
+        "class_type": "EmptySD3LatentImage"
+    },
+    "6": {
+        "inputs": {
+            "samples": [
+                "10",
+                0
+            ],
+            "vae": [
+                "4",
+                0
+            ]
+        },
+        "class_type": "VAEDecode"
+    },
+    "7": {
+        "inputs": {
+            "clip_name": "Qwen3-4B-Q8_0.gguf",
+            "type": "lumina2"
+        },
+        "class_type": "CLIPLoaderGGUF"
+    },
+    "8": {
+        "inputs": {
+            "text": "a woman sitting in a cafe by the window, natural light, photo",
+            "clip": [
+                "7",
+                0
+            ]
+        },
+        "class_type": "CLIPTextEncode"
+    },
+    "9": {
+        "inputs": {
+            "unet_name": "z_image-Q8_0.gguf"
+        },
+        "class_type": "UnetLoaderGGUF"
+    },
+    "10": {
+        "inputs": {
+            "seed": 1,
+            "steps": 25,
+            "cfg": 4,
+            "sampler_name": "res_multistep",
+            "scheduler": "simple",
+            "denoise": 1,
+            "model": [
+                "11",
+                0
+            ],
+            "positive": [
+                "8",
+                0
+            ],
+            "negative": [
+                "3",
+                0
+            ],
+            "latent_image": [
+                "5",
+                0
+            ]
+        },
+        "class_type": "KSampler"
+    },
+    "11": {
+        "inputs": {
+            "shift": 3,
+            "sampling": "flow",
+            "model": [
+                "9",
+                0
+            ]
+        },
+        "class_type": "ModelSamplingAuraFlow"
+    },
+    "18": {
+        "inputs": {
+            "filename_prefix": "ComfyUI",
+            "images": [
+                "6",
+                0
+            ]
+        },
+        "class_type": "SaveImage"
+    }
+}

@@ -16,6 +16,8 @@ export interface DatasetImageGenerationDto {
     height: number;
     steps: number | null;
     taskId: string;
+    /** «Дополнить»: по каким фото набора сделано (иначе пусто) */
+    referenceIds: string[];
 }
 
 /** Подпись сделана автоматически («Описать фото» с сохранением); ручная правка это снимает */

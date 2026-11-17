@@ -35,6 +35,7 @@ import {
     TaskDto,
 } from "@myorg/shared/dto";
 import {
+    AugmentDatasetImagesDtoOutput,
     CreatePersonaDatasetDtoOutput,
     DescribeDatasetImagesDtoOutput,
     DATASET_MAX_IMAGES,
@@ -186,6 +187,53 @@ export class DatasetService {
     }
 
     /**
+     * «Дополнить»: новые фото той же персоны по 1–4 её фото из этого набора (модель правки
+     * по фото). Это та же задача генерации, только с referenceIds — фото придут с пометкой
+     * AUGMENTED. Куда класть — этот набор или «Запас».
+     */
+    async augment(
+        actor: AdminActor,
+        personaId: string,
+        id: string,
+        body: AugmentDatasetImagesDtoOutput,
+    ): Promise<TaskDto> {
+        const source = await this.find(actor, personaId, id);
+        const found = await this.prisma.datasetImage.count({
+            where: { datasetId: id, id: { in: body.referenceIds } },
+        });
+        if (found !== body.referenceIds.length) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { referenceIds: ["form.augment.referencesRequired"] },
+            });
+        }
+        const targetId = body.datasetId ?? id;
+        const target =
+            targetId === id
+                ? source
+                : await this.find(actor, personaId, targetId);
+        if (target._count.images + body.count > DATASET_MAX_IMAGES) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { count: ["form.dataset.full"] },
+            });
+        }
+
+        const modelId = await this.pickModel("IMAGE_EDIT", body.modelId);
+        if (!modelId) {
+            throw new ValidationException<Record<string, unknown>>({
+                fields: { modelId: ["form.augment.noModel"] },
+            });
+        }
+
+        // ComfyUI закрыт — TaskService.create скажет сразу (assertCanStart обработчика)
+        return this.tasks.create(
+            actor,
+            "GENERATE_DATASET_IMAGES",
+            { ...body, datasetId: targetId, modelId },
+            personaId,
+        );
+    }
+
+    /**
      * «Описать фото»: одно (просмотр) или пачкой («Подписать фото»). Проверяет фото и модель,
      * при save без overwrite берёт только фото без подписи. Текст пишет обработчик задачи
      * (describe-dataset-images.handler.ts) по мере готовности.
@@ -251,14 +299,14 @@ export class DatasetService {
      * только подключённые к ComfyUI (для описания — с режимами подпись/промпт)
      */
     private async pickModel(
-        capability: "TEXT_TO_IMAGE" | "CAPTION",
+        capability: "TEXT_TO_IMAGE" | "CAPTION" | "IMAGE_EDIT",
         requested?: string,
     ): Promise<string | null> {
         const connected = (modelId: string) => {
             const workflow = getModel(modelId)?.workflow;
-            return capability === "CAPTION"
-                ? !!workflow?.describeTasks
-                : !!workflow;
+            if (capability === "CAPTION") return !!workflow?.describeTasks;
+            if (capability === "IMAGE_EDIT") return !!workflow?.references;
+            return !!workflow;
         };
         const usable = async (modelId?: string | null) =>
             !!modelId &&

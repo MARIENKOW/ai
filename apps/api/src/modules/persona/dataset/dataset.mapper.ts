@@ -50,6 +50,11 @@ const parseGeneration = (value: unknown): DatasetImageGenerationDto | null => {
         height: Number(g.height) || 0,
         steps: typeof g.steps === "number" ? g.steps : null,
         taskId: typeof g.taskId === "string" ? g.taskId : "",
+        referenceIds: Array.isArray(g.referenceIds)
+            ? g.referenceIds.filter(
+                  (id): id is string => typeof id === "string",
+              )
+            : [],
     };
 };
 

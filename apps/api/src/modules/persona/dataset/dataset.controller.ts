@@ -37,6 +37,8 @@ import {
     DeleteDatasetImagesSchema,
     GenerateDatasetImagesDtoOutput,
     GenerateDatasetImagesSchema,
+    AugmentDatasetImagesDtoOutput,
+    AugmentDatasetImagesSchema,
     DescribeDatasetImagesDtoOutput,
     DescribeDatasetImagesSchema,
     MoveDatasetImagesDtoOutput,
@@ -116,6 +118,18 @@ export class DatasetController {
         body: GenerateDatasetImagesDtoOutput,
     ): Promise<TaskDto> {
         return this.service.generate(actor, personaId, id, body);
+    }
+
+    /** «Дополнить»: новые фото той же персоны по её фото (модель правки) — задача генерации */
+    @Post(`:id/${datasets.augment.path}`)
+    augment(
+        @CurrentActor() actor: AdminActor,
+        @Param("personaId", ParseUUIDPipe) personaId: string,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(AugmentDatasetImagesSchema))
+        body: AugmentDatasetImagesDtoOutput,
+    ): Promise<TaskDto> {
+        return this.service.augment(actor, personaId, id, body);
     }
 
     /**

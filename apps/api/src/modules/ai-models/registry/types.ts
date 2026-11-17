@@ -62,6 +62,19 @@ export interface ModelWorkflow {
      * («подпись» для обучения / «промпт» для генерации)
      */
     describeTasks?: Record<DescribeMode, string>;
+    /**
+     * Модели правки по фото («Дополнить»): куда подставлять фото-референсы.
+     * Первый — в существующую ноду Load Image (loadNode); остальные — копии этой ноды,
+     * подключённые ко входу target.input(i) ноды target.node (i — номер референса с 0).
+     */
+    references?: {
+        loadNode: string;
+        target: { node: string; input: (index: number) => string };
+        /** Как сослаться на референс в промпте (Klein — <ref_image_0>, Fibo — <image_1>) */
+        token: (index: number) => string;
+        /** Сколько референсов модель принимает за раз (у нас — до REFERENCE_MAX) */
+        max: number;
+    };
 }
 
 /**

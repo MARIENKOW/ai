@@ -1,4 +1,5 @@
 import { defineModel } from "@/modules/ai-models/registry/types";
+import { zImageWorkflow } from "@/modules/ai-models/registry/z-image/workflow";
 
 export const zImage = defineModel({
     id: "z-image",
@@ -15,11 +16,13 @@ export const zImage = defineModel({
     variants: {
         nvidia: { status: "ok", vramGb: 17, diskGb: 21, speed: "medium" },
         mac: {
-            status: "experimental",
+            status: "ok",
             vramGb: 16,
-            diskGb: 21,
+            diskGb: 7.2,
             speed: "slow",
-            note: "Обучение через MPS — экспериментально: меньше разрешение и шагов, очень медленно",
+            secondsPerImage: 400,
+            note: "Сжатая версия Q8 (GGUF, ≈7,2 ГБ; энкодер и VAE общие с Turbo). 25 шагов, cfg 4: ≈6,5 мин за 832×1216 на M5 — для отдельных качественных фото, пакеты — на Turbo. Обучение LoRA на Mac — экспериментально",
         },
     },
+    workflow: zImageWorkflow,
 });

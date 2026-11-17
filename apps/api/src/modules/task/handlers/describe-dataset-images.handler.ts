@@ -1,9 +1,5 @@
-import { extname } from "node:path";
 import { Injectable } from "@nestjs/common";
-import {
-    ComfyUiLostError,
-    ComfyUiUnavailableError,
-} from "@/infrastructure/comfyui/comfyui.error";
+import { ComfyUiLostError } from "@/infrastructure/comfyui/comfyui.error";
 import { ComfyUiService } from "@/infrastructure/comfyui/comfyui.service";
 import {
     ComfyRunOptions,
@@ -19,6 +15,7 @@ import {
     assertComfyOnline,
     connectionStage,
     toComfyTaskError,
+    uploadDatasetImage,
     waitComfyOnline,
 } from "@/modules/task/handlers/comfy.task";
 import {
@@ -92,6 +89,11 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
         private comfy: ComfyUiService,
         private aiModels: AiModelsService,
     ) {}
+
+    /** Для общих помощников ComfyUI-задач (загрузка фото набора) */
+    private get deps() {
+        return { prisma: this.prisma, image: this.image, comfy: this.comfy };
+    }
 
     /** Продолжается после падения API: забирает текст, который ComfyUI успел сделать */
     readonly resumable = true;
@@ -192,7 +194,12 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
                     }
                 }
                 if (!run) {
-                    const uploaded = await this.upload(imageId, options);
+                    const uploaded = await uploadDatasetImage(
+                        this.deps,
+                        imageId,
+                        "describe",
+                        options,
+                    );
                     if (!uploaded) {
                         // Фото удалили, пока шла задача — пропускаем
                         result.goneItems.push(index);
@@ -248,37 +255,6 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
             });
         }
         return model;
-    }
-
-    /**
-     * Загрузить фото в ComfyUI (копию для обучения, её нет — оригинал); имя для Load Image.
-     * Фото удалено — null. ComfyUI не отвечает — те же попытки переподключения.
-     */
-    private async upload(
-        imageId: string,
-        options: ComfyRunOptions,
-    ): Promise<string | null> {
-        const row = await this.prisma.datasetImage.findUnique({
-            where: { id: imageId },
-            select: { originalId: true, trainId: true },
-        });
-        if (!row) return null;
-        const file = await this.image
-            .readFile(row.trainId ?? row.originalId)
-            .catch(() => null);
-        if (!file) return null;
-        const name = `describe-${imageId}${extname(file.filename)}`;
-        try {
-            return (
-                await this.comfy.uploadImage(file.buffer, name, options.signal)
-            ).name;
-        } catch (error) {
-            if (!(error instanceof ComfyUiUnavailableError)) throw error;
-            await this.comfy.ensureOnline(options);
-            return (
-                await this.comfy.uploadImage(file.buffer, name, options.signal)
-            ).name;
-        }
     }
 
     /** Записать подпись с пометкой «автоматическая»; фото удалили — false */

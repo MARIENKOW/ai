@@ -99,6 +99,12 @@ export const ru = {
             countRange: `от 1 до ${GENERATE_MAX_COUNT}`,
             noModel: "Нет модели для генерации фото",
         },
+        augment: {
+            referencesRequired: "Выберите хотя бы одно фото",
+            referencesMax: "Не больше 4 фото за раз",
+            noModel:
+                "Нет модели для «Дополнить» — включите FLUX 3 Image Klein или Fibo 2.0 Edit Turbo в «Базовых моделях»",
+        },
         describe: {
             noModel:
                 "Нет модели для описания фото — включите Florence-2 PromptGen в «Базовых моделях»",
@@ -1265,6 +1271,7 @@ export const ru = {
             datasetGone: "Набор удалён — генерация остановлена",
             datasetFull: "Набор заполнен — генерация остановлена, готовые фото сохранены",
             noImages: "ComfyUI закончил работу, но не вернул картинку",
+            referenceGone: "Фото-референс удалили — «Дополнить» остановлено, готовые фото сохранены",
             noText: "ComfyUI закончил работу, но не вернул текст описания",
             nothingToDescribe: "Описывать нечего: у всех выбранных фото уже есть подпись",
             notSkippable: "Эту задачу нельзя менять по элементам",
