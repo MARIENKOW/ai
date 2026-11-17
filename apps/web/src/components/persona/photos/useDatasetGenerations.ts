@@ -3,8 +3,12 @@
 import { useMemo } from "react";
 import { DatasetImageDto, TASK_TIMINGS, TaskDto } from "@myorg/shared/dto";
 import { EngineWait, parseEngineWait } from "@/components/task/engineWait";
-import { GenerateSize } from "@myorg/shared/form";
-import { isActiveTask, usePersonaGenerations } from "@/hooks/tanstack/useTasks";
+import { DescribeMode, GenerateSize } from "@myorg/shared/form";
+import {
+    isActiveTask,
+    usePersonaDescriptions,
+    usePersonaGenerations,
+} from "@/hooks/tanstack/useTasks";
 import { useDismissedGenerations } from "@/components/persona/photos/generationDismissed";
 import { useNow } from "@/hooks/useNow";
 
@@ -37,8 +41,15 @@ export interface GenerationItem {
     imageId: string | null;
 }
 
+/**
+ * Пакетная задача по набору: генерация / «Дополнить» (generate) или подписи «Подписать фото»
+ * (caption — те же плашка, шторка и кнопки, только тексты свои)
+ */
+export type DatasetBatchKind = "generate" | "caption";
+
 /** Генерация в набор: задача, её фото и сводка */
 export interface DatasetGeneration {
+    kind: DatasetBatchKind;
     task: TaskDto;
     active: boolean;
     items: GenerationItem[];
@@ -64,6 +75,8 @@ export interface DatasetGeneration {
     references: number;
     size: GenerateSize | null;
     modelId: string | null;
+    /** «Подписать фото»: режим (подпись / промпт), иначе null */
+    describeMode: DescribeMode | null;
 }
 
 interface GenerateParams {
@@ -90,28 +103,151 @@ export function useDatasetGenerations(
     images: DatasetImageDto[],
 ): DatasetGeneration[] {
     const { data } = usePersonaGenerations(personaId);
+    const visible = useVisibleTasks(
+        data?.data,
+        (task) =>
+            task.type === "GENERATE_DATASET_IMAGES" &&
+            (task.params as GenerateParams).datasetId === datasetId,
+    );
+    return useMemo(() => {
+        const byId = new Map(images.map((i) => [i.id, i]));
+        return visible.map((task) => toGeneration(task, byId));
+    }, [visible, images]);
+}
+
+/**
+ * «Подписать фото» в этом наборе: задачи описания с сохранением в подпись (save),
+ * идущие и недавние. Одиночное «Описать» в просмотре сюда не попадает (оно без save).
+ */
+export function useDatasetCaptionings(
+    personaId: string,
+    datasetId: string,
+    images: DatasetImageDto[],
+): DatasetGeneration[] {
+    const { data } = usePersonaDescriptions(personaId);
+    const visible = useVisibleTasks(data?.data, (task) => {
+        const params = task.params as DescribeParams;
+        return (
+            task.type === "DESCRIBE_DATASET_IMAGES" &&
+            params.datasetId === datasetId &&
+            params.save === true
+        );
+    });
+    return useMemo(() => {
+        const byId = new Map(images.map((i) => [i.id, i]));
+        return visible.map((task) => toCaptioning(task, byId));
+    }, [visible, images]);
+}
+
+/** Идущие и недавно завершённые (до «Очистить», не дольше суток), новые сверху */
+function useVisibleTasks(
+    tasks: TaskDto[] | undefined,
+    match: (task: TaskDto) => boolean,
+): TaskDto[] {
     const dismissed = useDismissedGenerations();
     // Минутная точность: «недавние» пересчитываются раз в минуту, а не каждую секунду
     const minute = Math.floor(useNow() / 60_000);
+    return useMemo(
+        () =>
+            (tasks ?? [])
+                .filter((task) => {
+                    if (!match(task)) return false;
+                    if (isActiveTask(task)) return true;
+                    if (dismissed.has(task.id)) return false;
+                    const finished = new Date(
+                        task.finishedAt ?? task.createdAt,
+                    ).getTime();
+                    // На сервере (minute = 0) показываем всё — уточнится в браузере
+                    return (
+                        minute === 0 || minute * 60_000 - finished < RECENT_MS
+                    );
+                })
+                .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
+        // match — новая функция на каждый рендер; данные задачи меняются вместе с tasks
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [tasks, dismissed, minute],
+    );
+}
 
-    return useMemo(() => {
-        const byId = new Map(images.map((i) => [i.id, i]));
-        return (data?.data ?? [])
-            .filter((task) => {
-                if (task.type !== "GENERATE_DATASET_IMAGES") return false;
-                if ((task.params as GenerateParams).datasetId !== datasetId)
-                    return false;
-                if (isActiveTask(task)) return true;
-                if (dismissed.has(task.id)) return false;
-                const finished = new Date(
-                    task.finishedAt ?? task.createdAt,
-                ).getTime();
-                // На сервере (minute = 0) показываем всё — уточнится в браузере
-                return minute === 0 || minute * 60_000 - finished < RECENT_MS;
-            })
-            .map((task) => toGeneration(task, byId))
-            .sort((a, b) => (a.task.createdAt < b.task.createdAt ? 1 : -1));
-    }, [data, datasetId, images, dismissed, minute]);
+interface DescribeParams {
+    datasetId?: string;
+    imageIds?: string[];
+    mode?: DescribeMode;
+    save?: boolean;
+    modelId?: string;
+}
+
+interface DescribeResult {
+    items?: Record<string, { imageId?: string; text?: string }>;
+    goneItems?: number[];
+}
+
+/** Задача «Подписать фото» → та же сводка, что у генерации (фото — уже в наборе, меняется подпись) */
+function toCaptioning(
+    task: TaskDto,
+    images: Map<string, DatasetImageDto>,
+): DatasetGeneration {
+    const params = task.params as DescribeParams;
+    const ids = Array.isArray(params.imageIds) ? params.imageIds : [];
+    const result = task.result as DescribeResult | null;
+    const ready = result?.items ?? {};
+    const gone = new Set(result?.goneItems ?? []);
+    const skipped = new Set(task.skipItems);
+    const active = isActiveTask(task);
+    const waiting = task.stage === "tasks.stage.engineWaiting";
+    const currentIndex =
+        task.status === "RUNNING" &&
+        (task.stage === "tasks.stage.describing" || waiting)
+            ? Number(task.stageParams?.current ?? 0) - 1
+            : -1;
+
+    const items: GenerationItem[] = ids.map((imageId, index) => {
+        const doneItem = !!ready[index];
+        const running = active && index === currentIndex && !doneItem;
+        let state: GenerationItemState;
+        if ((skipped.has(index) || gone.has(index)) && !doneItem)
+            state = "skipped";
+        else if (doneItem) state = "done";
+        else if (!active) state = "missed";
+        else state = running ? "running" : "queued";
+        return {
+            taskId: task.id,
+            index,
+            state,
+            progress: state === "done" ? 1 : 0,
+            step: null,
+            steps: null,
+            waiting: running && waiting,
+            image: images.get(imageId) ?? null,
+            imageId,
+        };
+    });
+
+    const done = items.filter((i) => i.state === "done").length;
+    const missed = items.filter((i) => i.state === "missed").length;
+    const cancelled = task.status === "CANCELLED";
+    const skippedCount = items.filter((i) => i.state === "skipped").length;
+
+    return {
+        kind: "caption",
+        task,
+        active,
+        items,
+        total: cancelled ? done : ids.length - skippedCount,
+        done,
+        failed: cancelled ? 0 : missed,
+        currentFraction: 0,
+        cancelledItems: skippedCount,
+        engineWait: active ? parseEngineWait(task) : null,
+        resuming: active && task.stage === "tasks.stage.resuming",
+        retryCount: active ? 0 : missed,
+        repeatCount: ids.length,
+        prompt: "",
+        references: 0,
+        size: null,
+        modelId: params.modelId ?? null,
+        describeMode: params.mode ?? "caption",
+    };
 }
 
 function toGeneration(
@@ -180,6 +316,7 @@ function toGeneration(
     const skippedCount = items.filter((i) => i.state === "skipped").length;
 
     return {
+        kind: "generate",
         task,
         active,
         items,
@@ -198,6 +335,7 @@ function toGeneration(
         size: references > 0 ? null : (params.size ?? null),
         modelId: params.modelId ?? null,
         references,
+        describeMode: null,
     };
 }
 

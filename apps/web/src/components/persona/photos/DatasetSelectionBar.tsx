@@ -4,6 +4,7 @@ import { Box, Slide } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import CloseIcon from "@mui/icons-material/Close";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import SubjectIcon from "@mui/icons-material/Subject";
 import { AUGMENT_MAX_REFERENCES } from "@myorg/shared/form";
 import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import { useTranslations } from "next-intl";
@@ -18,8 +19,11 @@ export function DatasetSelectionBar({
     loading,
     moveMenu,
     onAugment,
+    onCaption,
 }: {
     count: number;
+    /** «Подписать» выбранные фото */
+    onCaption?: () => void;
     /** «Дополнить» по выбранным фото (1–AUGMENT_MAX_REFERENCES) */
     onAugment?: () => void;
     onDelete: () => void;
@@ -86,6 +90,17 @@ export function DatasetSelectionBar({
                             </StyledButton>
                         </span>
                     </StyledTooltip>
+                )}
+                {onCaption && (
+                    <StyledButton
+                        size="small"
+                        variant="outlined"
+                        color="secondary"
+                        startIcon={<SubjectIcon />}
+                        onClick={onCaption}
+                    >
+                        {t("pages.admin.personas.photos.captionRun.selected")}
+                    </StyledButton>
                 )}
                 {moveMenu}
                 <StyledButton

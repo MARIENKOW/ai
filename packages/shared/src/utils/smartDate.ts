@@ -1,5 +1,5 @@
 import { differenceInDays, format } from "date-fns";
-import { AvailableLanguage } from "../i18n";
+import type { AvailableLanguage } from "../i18n";
 import { DATE_FNS_LOCALES, DEFAULT_LOCALE, relativeTime } from "./relativeTime";
 
 const RELATIVE_THRESHOLD_DAYS = 5;

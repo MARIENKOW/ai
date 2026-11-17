@@ -27,7 +27,7 @@ import {
     DATASET_IMAGE_MIN_SIDE,
     DATASET_IMAGE_CONFIG,
 } from "../../form/constants";
-import { formatBytes } from "../../utils";
+import { formatBytes } from "../../utils/formatBytes";
 
 export const en: MessageStructure = {
     form: {
@@ -365,6 +365,43 @@ export const en: MessageStructure = {
                             "No model for “Augment”. Enable FLUX 3 Image Klein or Fibo 2.0 Edit Turbo in “Base models”.",
                         augmented: "Augmented",
                         byPhotos: "From photos · {count}",
+                    },
+                    captionRun: {
+                        button: "Caption photos",
+                        buttonHint:
+                            "Captions for the set's photos for training — Florence-2, one photo at a time",
+                        selected: "Caption",
+                        title: "Caption photos",
+                        scopeMissing: "Only without a caption · {count}",
+                        scopeAll: "All photos · {count}",
+                        scopeAllHint: "Existing captions will be replaced",
+                        manualWarning:
+                            "{count} captions were written or edited by hand — they will be replaced too",
+                        nothing:
+                            "All photos already have a caption. Choose “All photos” to replace them.",
+                        mode: "Mode",
+                        submit: "Caption · {count}",
+                        started: "Captioning started — captions appear on photos as they are ready",
+                        describing: "Captioning this photo…",
+                        cardTitle: "Captions · {mode}",
+                        trigger: {
+                            busy: "Captioning · {done} of {total}",
+                            partial: "Captioned {done} of {total} · with errors",
+                            done: "Captioned · {done}",
+                            open: "Open captions",
+                        },
+                        queue: {
+                            title: "Captions",
+                            status: {
+                                SUCCEEDED: "Done · captioned {done}",
+                                FAILED: "Failed · captioned {done} of {total}",
+                                CANCELLED: "Cancelled · captioned {done}",
+                                INTERRUPTED: "Interrupted · captioned {done} of {total}",
+                            },
+                        },
+                        bar: {
+                            progress: "Captioned {done} of {total}",
+                        },
                     },
                     describe: {
                         title: "Describe photo",
@@ -761,7 +798,6 @@ export const en: MessageStructure = {
                     conflict:
                         "The persona was changed in another window or by another administrator. Load fresh data and try again.",
                     reload: "Load fresh data",
-                    soon: "This section is coming soon",
                 },
                 filter: {
                     sortBy: "Sort by",
@@ -1302,6 +1338,7 @@ export const en: MessageStructure = {
             details: "Details",
             show: "Show",
             generated: "{count} photos",
+            described: "captioned {count}",
         },
     },
     common: {

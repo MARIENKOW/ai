@@ -19,6 +19,9 @@ import {
     UpdateNoteAdminManagementDtoOutput,
 } from "@myorg/shared/form";
 
+/** Потолок размера страницы — как в «Персонах» (PERSONA_LIST_MAX_LIMIT) */
+const ADMIN_LIST_MAX_LIMIT = 100;
+
 const { path } = FULL_PATH_ENDPOINT.admin.admins;
 const { block, unblock, note, sessions } = ENDPOINT.admin.admins;
 
@@ -36,7 +39,14 @@ export class AdminManagementController {
         @Query("status", new DefaultValuePipe("all")) status: string,
         @Query("query", new DefaultValuePipe("")) query: string,
     ): Promise<PagedResult<AdminManagementDto>> {
-        return this.service.getAll(page, limit, order, sortBy, status, query);
+        return this.service.getAll(
+            Math.max(page, 1),
+            Math.min(Math.max(limit, 1), ADMIN_LIST_MAX_LIMIT),
+            order,
+            sortBy,
+            status,
+            query,
+        );
     }
 
     @Patch(`:id/${block.path}`)

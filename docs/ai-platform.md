@@ -330,7 +330,14 @@
     «Сохранить как подпись» (есть подпись — подтверждение). Сохранение передаёт `describeTaskId`: сервер сверяет
     текст с результатом задачи — совпал → пометка «Автоподпись · модель · дата» (`captionMeta`), поправили →
     обычная подпись. Описание одного фото — без всплывающих уведомлений (видно в просмотре).
-  - **D3 (потом):** «Подписать фото» массово — бэкенд уже умеет (`imageIds` — много, `save`, `overwrite`).
+  - **D3 (сделано):** «Подписать фото» — кнопка в шапке набора (весь набор) и «Подписать» на панели выбора
+    (выбранные). Окно `DatasetCaptionDialog`: «Только без подписи · N» (по умолчанию) или «Все фото · N» (замена;
+    предупреждение, сколько подписей писали/правили руками — подпись есть, `captionMeta` нет), режим
+    «Подпись / Промпт» → задача описания с `save: true`. Плашка и шторка — тот же `DatasetGenerations` с
+    `kind="caption"` (свои тексты `captionRun.*` через `batchKey`, остальное общее: крестик, «Отменить всё»,
+    «Доделать N», переподключение, жучок; «Повторить» у подписей нет), данные — `useDatasetCaptionings`
+    (задачи `DESCRIBE_DATASET_IMAGES` этого набора с `save`). Подписываемое сейчас фото — полоска на плитке
+    (`describingIds`). Уведомление «… · подписано N», «Подробнее» → `?set=<id>&captioning=open`.
 - **Подключить все модели каталога 7.2** (просьба Marienkow — не забыть): по одной, после Z-Image Turbo и Florence-2;
   каждый раз — таблица весов → «да». На Mac — то, что идёт (столбец «Mac»), остальное (видео, FLUX.2 [dev],
   HunyuanImage, Krea 2 полностью) — на NVIDIA/RunPod, когда дойдём до этапа 7.
@@ -369,18 +376,20 @@
   частые проблемы, ограничения (только 18+, SFW), чек-лист.
 
 ### 3.1 Хвосты
-- Переименование `market` → `ai` не сделано: `package.json` name, `DB_DATABASE=market` в `.env`,
-  `cd ~/market` в `.github/workflows/deploy.yml`, `title: "market"` в `layout.tsx`.
-- `JWT_*` и `FILE_SECRET` в `.env` скопированы из `market` — перегенерировать.
-- 32 ошибки `TS2742` в `apps/web/src/components/ui/Styled*.tsx` (старые, проверить у него).
+- ✅ Переименование `market` → `ai`: `package.json` name, `cd ~/ai` в `.github/workflows/deploy.yml`
+  (на сервере переименовать папку `~/market` → `~/ai`), `title: "ai"` в `layout.tsx`, комментарий в `docker-compose.yml`.
+  Осталось по желанию: `DB_DATABASE=market` в `.env` (база с данными — переименовывать вместе с самой БД).
+- ✅ `JWT_*` и `FILE_SECRET` в локальном `.env` перегенерированы. На сервере и у друга — свои значения.
+- ✅ 32 ошибки `TS2742`: корневой `tsconfig.json` с `composite` давал `declaration` и web; в `apps/web/tsconfig.json`
+  `composite: false`, `declaration: false` — 0 ошибок.
 - ~35 старых файлов не проходят Prettier — отдельный коммит `lint --fix`.
-- `CLAUDE.md` описывает старый `market` (блог, юзеры) и в `.gitignore`.
-- `components/persona/PersonaSoon.tsx` и ключ `pages.admin.personas.page.soon` больше не используются — удалить.
-- В хлебных крошках персоны имя обновляется только после перезагрузки (в шапке — сразу).
+- ✅ `CLAUDE.md` переписан под `ai` (локальный, в `.gitignore`).
+- ✅ `PersonaSoon.tsx` убран (в `_to_delete/`), ключ `pages.admin.personas.page.soon` удалён.
+- ✅ Крошки персоны — клиентский `PersonaBreadcrumbs` (кэш `usePersona`), имя обновляется сразу.
 - Фильтр «по админу» в фильтрах «Персон» — не делаем (решение Marienkow); работает ссылка со страницы «Админы».
-- `limit` без потолка в списке «Админов» (в «Персонах» — 100).
-- Старый цикл импортов `shared/utils ↔ shared/i18n` (formatDuration/relativeTime/smartDate ↔ переводы с formatBytes):
-  ломается, если первым загрузить `@myorg/shared/utils`.
+- ✅ «Админы»: `limit` 1…100, `page` ≥ 1. Тот же недочёт в «Пользователях» и «Приглашениях» (не правили).
+- ✅ Цикл `shared/utils ↔ shared/i18n`: переводы берут `formatBytes` напрямую из `utils/formatBytes`,
+  в `relativeTime`/`smartDate` — `import type`.
 - `StyledButton` не принимает `component={Link}` (ошибка типов) — для кнопок-ссылок используем `router.push`.
 - ESLint (правила React Compiler) ругается на старые `useUrlListState.ts` и `useVideo.ts` — не трогали.
 

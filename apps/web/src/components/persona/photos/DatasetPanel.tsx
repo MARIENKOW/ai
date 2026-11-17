@@ -10,6 +10,8 @@ import AddPhotoAlternateOutlinedIcon from "@mui/icons-material/AddPhotoAlternate
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import SubjectIcon from "@mui/icons-material/Subject";
+import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { useTranslations } from "next-intl";
 import { DatasetImageDto, PersonaDatasetDto } from "@myorg/shared/dto";
@@ -34,7 +36,11 @@ import {
     PendingTile,
     PendingTileState,
 } from "@/components/persona/photos/PendingTile";
-import { useDatasetGenerations } from "@/components/persona/photos/useDatasetGenerations";
+import {
+    useDatasetCaptionings,
+    useDatasetGenerations,
+} from "@/components/persona/photos/useDatasetGenerations";
+import { DatasetCaptionDialog } from "@/components/persona/photos/DatasetCaptionDialog";
 import { StyledChip } from "@/components/ui/StyledChip";
 import { useSkipTaskItem } from "@/hooks/tanstack/useTasks";
 import { MoveToMenu } from "@/components/persona/photos/MoveToMenu";
@@ -97,6 +103,9 @@ export function DatasetPanel({
         setGenerateOpen(true);
     };
 
+    // «Подписать фото»: весь набор (кнопка в шапке) или выбранные (панель выбора)
+    const [captionImages, setCaptionImages] = useState<DatasetImageDto[]>();
+
     const openAugment = (refs: DatasetImageDto[]) => {
         if (refs.length === 0) return;
         setGeneratePrompt(undefined);
@@ -140,6 +149,15 @@ export function DatasetPanel({
 
     const allImages = data?.images ?? [];
     const generations = useDatasetGenerations(personaId, summary.id, allImages);
+    const captionings = useDatasetCaptionings(personaId, summary.id, allImages);
+    // Фото, которое сейчас подписывается, — индикатор на его плитке
+    const describingIds = new Set(
+        captionings.flatMap((g) =>
+            g.items
+                .filter((i) => i.state === "running" && i.imageId)
+                .map((i) => i.imageId!),
+        ),
+    );
     const skipItem = useSkipTaskItem();
     // «Сгенерированные» — всё, что сделала нейросеть: по тексту и «Дополнить»
     const isAi = (i: DatasetImageDto) => i.source !== "UPLOAD";
@@ -226,6 +244,15 @@ export function DatasetPanel({
                 </DialogContent>
             </StyledDialog>
 
+            <DatasetCaptionDialog
+                personaId={personaId}
+                datasetId={summary.id}
+                open={!!captionImages}
+                images={captionImages ?? []}
+                onClose={() => setCaptionImages(undefined)}
+                onStarted={onClearSelection}
+            />
+
             <DatasetGenerateDialog
                 personaId={personaId}
                 open={generateOpen}
@@ -286,6 +313,26 @@ export function DatasetPanel({
                             )
                         )}
                     </Box>
+                    {allImages.length > 0 && (
+                        <StyledTooltip
+                            title={t(
+                                "pages.admin.personas.photos.captionRun.buttonHint",
+                            )}
+                        >
+                            <StyledButton
+                                variant="outlined"
+                                color="secondary"
+                                size="small"
+                                startIcon={<SubjectIcon />}
+                                onClick={() => setCaptionImages(allImages)}
+                                sx={{ flexShrink: 0 }}
+                            >
+                                {t(
+                                    "pages.admin.personas.photos.captionRun.button",
+                                )}
+                            </StyledButton>
+                        </StyledTooltip>
+                    )}
                     <StyledButton
                         variant="contained"
                         size="small"
@@ -392,6 +439,11 @@ export function DatasetPanel({
                         generations={generations}
                         onOpenImage={openImage}
                     />
+                    <DatasetGenerations
+                        kind="caption"
+                        generations={captionings}
+                        onOpenImage={openImage}
+                    />
                     {!reserve && <DatasetTips defaultOpen />}
                 </Box>
             ) : (
@@ -402,6 +454,11 @@ export function DatasetPanel({
                     />
                     <DatasetGenerations
                         generations={generations}
+                        onOpenImage={openImage}
+                    />
+                    <DatasetGenerations
+                        kind="caption"
+                        generations={captionings}
                         onOpenImage={openImage}
                     />
                     {!reserve && <DatasetTips />}
@@ -453,6 +510,7 @@ export function DatasetPanel({
                     </Box>
                     <DatasetImageGrid
                         images={images}
+                        describingIds={describingIds}
                         pending={pendingTiles}
                         sortable={filter === "all"}
                         selected={selected}
@@ -461,6 +519,11 @@ export function DatasetPanel({
                     />
                     <DatasetSelectionBar
                         count={selected.size}
+                        onCaption={() =>
+                            setCaptionImages(
+                                allImages.filter((i) => selected.has(i.id)),
+                            )
+                        }
                         onAugment={() =>
                             openAugment(
                                 allImages.filter((i) => selected.has(i.id)),

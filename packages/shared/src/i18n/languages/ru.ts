@@ -26,7 +26,7 @@ import {
     DATASET_IMAGE_MIN_SIDE,
     DATASET_IMAGE_CONFIG,
 } from "../../form/constants";
-import { formatBytes } from "../../utils";
+import { formatBytes } from "../../utils/formatBytes";
 
 export const ru = {
     form: {
@@ -364,6 +364,43 @@ export const ru = {
                             "Нет модели для «Дополнить». Включите FLUX 3 Image Klein или Fibo 2.0 Edit Turbo в «Базовых моделях».",
                         augmented: "Дополнено",
                         byPhotos: "По фото · {count}",
+                    },
+                    captionRun: {
+                        button: "Подписать фото",
+                        buttonHint:
+                            "Подписи к фото набора для обучения — Florence-2, по одному фото",
+                        selected: "Подписать",
+                        title: "Подписать фото",
+                        scopeMissing: "Только без подписи · {count}",
+                        scopeAll: "Все фото · {count}",
+                        scopeAllHint: "Существующие подписи будут заменены",
+                        manualWarning:
+                            "{count} подписей написаны или исправлены вручную — они тоже будут заменены",
+                        nothing:
+                            "У всех фото уже есть подпись. Выберите «Все фото», чтобы заменить их.",
+                        mode: "Режим",
+                        submit: "Подписать · {count}",
+                        started: "Подписи запущены — появятся на фото по мере готовности",
+                        describing: "Подписываю это фото…",
+                        cardTitle: "Подписи · {mode}",
+                        trigger: {
+                            busy: "Подписываю · {done} из {total}",
+                            partial: "Подписано {done} из {total} · есть ошибки",
+                            done: "Подписано · {done}",
+                            open: "Открыть подписи",
+                        },
+                        queue: {
+                            title: "Подписи",
+                            status: {
+                                SUCCEEDED: "Готово · подписано {done}",
+                                FAILED: "Ошибка · подписано {done} из {total}",
+                                CANCELLED: "Отменено · подписано {done}",
+                                INTERRUPTED: "Прервано · подписано {done} из {total}",
+                            },
+                        },
+                        bar: {
+                            progress: "Подписано {done} из {total}",
+                        },
                     },
                     describe: {
                         title: "Описать фото",
@@ -760,7 +797,6 @@ export const ru = {
                     conflict:
                         "Персону изменили в другом окне или это сделал другой администратор. Загрузите свежие данные и повторите.",
                     reload: "Загрузить свежие данные",
-                    soon: "Скоро здесь появится этот раздел",
                 },
                 filter: {
                     sortBy: "Сортировка",
@@ -1313,6 +1349,7 @@ export const ru = {
             details: "Подробнее",
             show: "Показать",
             generated: "{count} фото",
+            described: "подписано {count}",
         },
     },
     common: {

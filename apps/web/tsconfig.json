@@ -7,6 +7,10 @@
         "skipLibCheck": true,
         "strict": true,
         "noEmit": true,
+        // Корневой tsconfig включает composite (для shared и api) → declaration;
+        // web ничего не выпускает, а declaration давало 32 ошибки TS2742 в Styled*.
+        "composite": false,
+        "declaration": false,
         "esModuleInterop": true,
         "module": "nodenext",
         "moduleResolution": "nodenext",

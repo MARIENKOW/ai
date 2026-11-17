@@ -114,6 +114,12 @@ export function TaskEventsProvider({
                 task.type === "GENERATE_DATASET_IMAGES" &&
                 !!task.persona &&
                 typeof datasetId === "string";
+            // «Подписать фото» (пачкой, одиночное «Описать» без уведомлений) — тоже в набор
+            const captioning =
+                task.type === "DESCRIBE_DATASET_IMAGES" &&
+                !!task.persona &&
+                typeof datasetId === "string";
+            const toDataset = generation || captioning;
             const made = Array.isArray(task.result?.imageIds)
                 ? task.result.imageIds.length
                 : 0;
@@ -126,6 +132,9 @@ export function TaskEventsProvider({
                 generation && made > 0
                     ? t("tasks.notify.generated", { count: made })
                     : null,
+                captioning && made > 0
+                    ? t("tasks.notify.described", { count: made })
+                    : null,
             ]
                 .filter(Boolean)
                 .join(" · ");
@@ -136,14 +145,14 @@ export function TaskEventsProvider({
 
             // Генерация в набор — в сам набор: ошибка — сразу открытая шторка с ней, готово — набор.
             // Остальное — страница «Задачи»
-            const href = generation
-                ? `${personaTabHref(task.persona!.id, "photos")}?set=${String(datasetId)}${ok ? "" : "&generation=open"}`
+            const href = toDataset
+                ? `${personaTabHref(task.persona!.id, "photos")}?set=${String(datasetId)}${ok ? "" : `&${captioning ? "captioning" : "generation"}=open`}`
                 : FULL_PATH_ROUTE.admin.tasks.path;
             const options = {
                 position: "bottom-right" as const,
                 description: description || undefined,
                 action: {
-                    label: generation
+                    label: toDataset
                         ? t(ok ? "tasks.notify.show" : "tasks.notify.details")
                         : t("tasks.notify.open"),
                     onClick: () => router.push(href),

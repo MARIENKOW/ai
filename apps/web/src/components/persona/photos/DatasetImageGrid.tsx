@@ -17,6 +17,8 @@ interface GridProps {
     /** false — перетаскивать можно только на набор в панели, порядок не меняется (включён фильтр) */
     sortable?: boolean;
     selected: Set<string>;
+    /** Фото, которые сейчас подписываются («Подписать фото») — индикатор на плитке */
+    describingIds?: Set<string>;
     onToggle: (id: string) => void;
     onOpen: (index: number) => void;
 }
@@ -27,11 +29,13 @@ function SortableTile({
     selected,
     selectionMode,
     sortable,
+    describing,
     onToggle,
     onOpen,
 }: {
     image: DatasetImageDto;
     index: number;
+    describing: boolean;
     selected: boolean;
     selectionMode: boolean;
     sortable: boolean;
@@ -58,6 +62,7 @@ function SortableTile({
             selected={selected}
             selectionMode={selectionMode}
             dragging={isDragging}
+            describing={describing}
             onToggle={() => onToggle(image.id)}
             onOpen={() => onOpen(index)}
             // Пока тащим — на месте плитки полупрозрачный «след», саму плитку рисует DragOverlay
@@ -81,6 +86,7 @@ export function DatasetImageGrid({
     pending,
     sortable = true,
     selected,
+    describingIds,
     onToggle,
     onOpen,
 }: GridProps) {
@@ -109,6 +115,7 @@ export function DatasetImageGrid({
                         selected={selected.has(image.id)}
                         selectionMode={selected.size > 0}
                         sortable={sortable}
+                        describing={describingIds?.has(image.id) ?? false}
                         onToggle={onToggle}
                         onOpen={onOpen}
                     />

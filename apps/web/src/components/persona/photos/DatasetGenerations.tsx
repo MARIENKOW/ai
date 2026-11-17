@@ -18,7 +18,7 @@ import {
     GenerateDatasetImagesDtoOutput,
     GenerateDatasetImagesTaskParamsSchema,
 } from "@myorg/shared/form";
-import { AvailableLanguage } from "@myorg/shared/i18n";
+import { AvailableLanguage, MessageKeyType } from "@myorg/shared/i18n";
 import { formatDuration, smartDate } from "@myorg/shared/utils";
 import { UploadTrigger } from "@/components/features/Uploader/UploadTrigger";
 import { StyledDrawer } from "@/components/ui/StyledDrawer";
@@ -34,6 +34,7 @@ import { EngineWait, engineWaitText } from "@/components/task/engineWait";
 import { GenerationItemRow } from "@/components/persona/photos/GenerationItemRow";
 import { dismissGenerations } from "@/components/persona/photos/generationDismissed";
 import {
+    DatasetBatchKind,
     DatasetGeneration,
     estimateLeftSec,
     lostProcess,
@@ -54,25 +55,62 @@ import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 import { RETRYABLE_TASK_STATUSES, TaskDto } from "@myorg/shared/dto";
 
 const DRAWER_WIDTH = 380;
-const OPEN_PARAM = "generation";
+/** Шторку открывает ссылка из уведомления: …?generation=open / …?captioning=open */
+const OPEN_PARAMS: Record<DatasetBatchKind, string> = {
+    generate: "generation",
+    caption: "captioning",
+};
+
+/** Тексты, которые у «Подписать фото» свои (остальное — общее с генерацией) */
+const CAPTION_KEYS = new Set([
+    "trigger.busy",
+    "trigger.partial",
+    "trigger.done",
+    "trigger.open",
+    "queue.title",
+    "bar.progress",
+    "queue.status.SUCCEEDED",
+    "queue.status.FAILED",
+    "queue.status.CANCELLED",
+    "queue.status.INTERRUPTED",
+]);
+
+/** Ключ перевода плашки и шторки для своего типа пакета */
+const batchKey = (kind: DatasetBatchKind, key: string): MessageKeyType =>
+    (kind === "caption" && CAPTION_KEYS.has(key)
+        ? `pages.admin.personas.photos.captionRun.${key}`
+        : `pages.admin.personas.photos.generate.${key}`) as MessageKeyType;
+
+/** t для ключей, собранных из частей (тип ключа известен только во время работы) */
+type LooseT = (
+    key: MessageKeyType,
+    values?: Record<string, string | number>,
+) => string;
 
 /**
  * Генерация на странице набора — по образцу загрузки: плашка со сводкой (цвет по состоянию)
  * и шторка справа со строкой на каждое фото, ошибками и «Повторить» / «Очистить».
  */
 export function DatasetGenerations({
+    kind = "generate",
     generations,
     onOpenImage,
 }: {
+    /** generate — генерация и «Дополнить», caption — «Подписать фото» */
+    kind?: DatasetBatchKind;
     generations: DatasetGeneration[];
     /** Открыть готовое фото в просмотре набора */
     onOpenImage: (imageId: string) => void;
 }) {
     const t = useTranslations();
+    const tb = t as unknown as LooseT;
     const locale = useLocale() as AvailableLanguage;
     const now = useNow();
     const [opened, setOpened] = useState(false);
-    const { data: models } = useAvailableAiModels(["TEXT_TO_IMAGE"]);
+    const { data: models } = useAvailableAiModels([
+        kind === "caption" ? "CAPTION" : "TEXT_TO_IMAGE",
+    ]);
+    const OPEN_PARAM = OPEN_PARAMS[kind];
     // «Подробнее» в уведомлении открывает шторку сразу: …/photos?set=<id>&generation=open
     const router = useRouter();
     const pathname = usePathname();
@@ -139,16 +177,16 @@ export function DatasetGenerations({
         : engineWait
           ? t("pages.admin.personas.photos.generate.trigger.waiting")
           : busy
-            ? t("pages.admin.personas.photos.generate.trigger.busy", {
+            ? tb(batchKey(kind, "trigger.busy"), {
                   done: sum((g) => g.done, active),
                   total: activeTotal,
               })
             : failed > 0 || interrupted
-              ? t("pages.admin.personas.photos.generate.trigger.partial", {
+              ? tb(batchKey(kind, "trigger.partial"), {
                     done,
                     total,
                 })
-              : t("pages.admin.personas.photos.generate.trigger.done", {
+              : tb(batchKey(kind, "trigger.done"), {
                     done,
                 });
     const subtitle = lost
@@ -187,7 +225,7 @@ export function DatasetGenerations({
                 waiting={0}
                 avgProgress={0}
                 triggerLabel=""
-                tooltip={t("pages.admin.personas.photos.generate.trigger.open")}
+                tooltip={tb(batchKey(kind, "trigger.open"))}
                 summary={{ title, subtitle, tone, busy }}
             />
 
@@ -224,9 +262,7 @@ export function DatasetGenerations({
                             sx={{ fontSize: 18, color: "primary.main" }}
                         />
                         <StyledTypography variant="subtitle2" fontWeight={700}>
-                            {t(
-                                "pages.admin.personas.photos.generate.queue.title",
-                            )}
+                            {tb(batchKey(kind, "queue.title"))}
                         </StyledTypography>
                     </Stack>
                     <Stack direction="row" alignItems="center" gap={1}>
@@ -304,6 +340,7 @@ function GenerationCard({
     onOpenImage: (imageId: string) => void;
 }) {
     const t = useTranslations();
+    const tb = t as unknown as LooseT;
     const locale = useLocale() as AvailableLanguage;
     const cancel = useCancelTask();
     const retry = useRetryTask();
@@ -379,8 +416,11 @@ function GenerationCard({
     // Итог — только у завершённой (для «в очереди» / «идёт» такого текста нет)
     const finishedStatus = g.active
         ? ""
-        : t(
-              `pages.admin.personas.photos.generate.queue.status.${task.status as "SUCCEEDED" | "FAILED" | "CANCELLED" | "INTERRUPTED"}`,
+        : tb(
+              batchKey(
+                  g.kind,
+                  `queue.status.${task.status as "SUCCEEDED" | "FAILED" | "CANCELLED" | "INTERRUPTED"}`,
+              ),
               { done: g.done, total: g.total },
           );
     const status = g.engineWait
@@ -395,7 +435,7 @@ function GenerationCard({
                           : "pages.admin.personas.photos.generate.bar.preparing",
                   )
                 : [
-                      t("pages.admin.personas.photos.generate.bar.progress", {
+                      tb(batchKey(g.kind, "bar.progress"), {
                           done: g.done,
                           total: g.total,
                       }),
@@ -440,7 +480,16 @@ function GenerationCard({
                     }}
                     title={g.prompt}
                 >
-                    {g.prompt}
+                    {g.kind === "caption"
+                        ? t(
+                              "pages.admin.personas.photos.captionRun.cardTitle",
+                              {
+                                  mode: t(
+                                      `pages.admin.personas.photos.describe.modes.${g.describeMode ?? "caption"}`,
+                                  ),
+                              },
+                          )
+                        : g.prompt}
                 </StyledTypography>
                 <StyledTypography variant="caption" color="text.secondary">
                     {[

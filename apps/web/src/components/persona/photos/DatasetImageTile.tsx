@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
-import { Box, Checkbox } from "@mui/material";
+import { Box, Checkbox, LinearProgress } from "@mui/material";
 import { alpha, keyframes } from "@mui/material/styles";
 import NotesIcon from "@mui/icons-material/Notes";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
@@ -20,6 +20,8 @@ interface Props extends React.HTMLAttributes<HTMLDivElement> {
     selected: boolean;
     selectionMode: boolean;
     dragging?: boolean;
+    /** Сейчас подписывается («Подписать фото») */
+    describing?: boolean;
     onToggle: () => void;
     onOpen: () => void;
 }
@@ -32,6 +34,7 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
             selected,
             selectionMode,
             dragging,
+            describing,
             onToggle,
             onOpen,
             style,
@@ -143,6 +146,26 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
                         },
                     }}
                 />
+
+                {/* Подписывается сейчас («Подписать фото») — полоска внизу плитки */}
+                {describing && (
+                    <StyledTooltip
+                        title={t(
+                            "pages.admin.personas.photos.captionRun.describing",
+                        )}
+                    >
+                        <LinearProgress
+                            color="secondary"
+                            sx={{
+                                position: "absolute",
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                height: 4,
+                            }}
+                        />
+                    </StyledTooltip>
+                )}
 
                 {/* ✨ — сгенерировано по тексту, палочка — «Дополнено» по фото */}
                 {ai && (
