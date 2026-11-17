@@ -9,9 +9,10 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddPhotoAlternateOutlinedIcon from "@mui/icons-material/AddPhotoAlternateOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import AccountCircleOutlinedIcon from "@mui/icons-material/AccountCircleOutlined";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { useTranslations } from "next-intl";
-import { PersonaDatasetDto } from "@myorg/shared/dto";
+import { DatasetImageDto, PersonaDatasetDto } from "@myorg/shared/dto";
 import LoadingElement from "@/components/feedback/LoadingElement";
 import { StyledDialog } from "@/components/ui/StyledDialog";
 import { StyledButton } from "@/components/ui/StyledButton";
@@ -87,8 +88,19 @@ export function DatasetPanel({
     // «Сгенерировать по описанию» из просмотра фото — окно с готовым промптом
     const [generatePrompt, setGeneratePrompt] = useState<string>();
 
+    // «Дополнить»: выбранные фото — референсы (окно то же, что «Сгенерировать»)
+    const [augmentRefs, setAugmentRefs] = useState<DatasetImageDto[]>();
+
     const openGenerate = (prompt?: string) => {
         setGeneratePrompt(prompt);
+        setAugmentRefs(undefined);
+        setGenerateOpen(true);
+    };
+
+    const openAugment = (refs: DatasetImageDto[]) => {
+        if (refs.length === 0) return;
+        setGeneratePrompt(undefined);
+        setAugmentRefs(refs);
         setGenerateOpen(true);
     };
     const reserveSet = datasets.find((d) => d.kind === "RESERVE");
@@ -129,18 +141,16 @@ export function DatasetPanel({
     const allImages = data?.images ?? [];
     const generations = useDatasetGenerations(personaId, summary.id, allImages);
     const skipItem = useSkipTaskItem();
-    const generatedCount = allImages.filter(
-        (i) => i.source === "GENERATED",
-    ).length;
+    // «Сгенерированные» — всё, что сделала нейросеть: по тексту и «Дополнить»
+    const isAi = (i: DatasetImageDto) => i.source !== "UPLOAD";
+    const generatedCount = allImages.filter(isAi).length;
     // Фильтр: при «Все» — обычная сетка с перетаскиванием для порядка
     const [filter, setFilter] = useState<ImageFilter>("all");
     const images =
         filter === "all"
             ? allImages
             : allImages.filter((i) =>
-                  filter === "generated"
-                      ? i.source === "GENERATED"
-                      : i.source !== "GENERATED",
+                  filter === "generated" ? isAi(i) : !isAi(i),
               );
     const showFilter = generatedCount > 0;
     const generating = generations.some((g) => g.active);
@@ -222,6 +232,7 @@ export function DatasetPanel({
                 dataset={data ?? summary}
                 reserve={reserveSet}
                 initialPrompt={generatePrompt}
+                references={augmentRefs}
                 onClose={() => setGenerateOpen(false)}
             />
 
@@ -450,6 +461,11 @@ export function DatasetPanel({
                     />
                     <DatasetSelectionBar
                         count={selected.size}
+                        onAugment={() =>
+                            openAugment(
+                                allImages.filter((i) => selected.has(i.id)),
+                            )
+                        }
                         loading={removeImages.isPending}
                         onDelete={handleDeleteSelected}
                         onClear={onClearSelection}
@@ -474,6 +490,20 @@ export function DatasetPanel({
                         }}
                         renderMove={(image) => (
                             <>
+                                {/* «Дополнить» по этому фото — новые позы и сцены той же персоны */}
+                                <StyledButton
+                                    fullWidth
+                                    variant="contained"
+                                    startIcon={<AutoFixHighIcon />}
+                                    onClick={() => {
+                                        setViewer(null);
+                                        openAugment([image]);
+                                    }}
+                                >
+                                    {t(
+                                        "pages.admin.personas.photos.augment.fromPhoto",
+                                    )}
+                                </StyledButton>
                                 <StyledButton
                                     fullWidth
                                     variant="outlined"

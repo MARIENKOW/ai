@@ -2,9 +2,10 @@
 
 import { DialogContent, DialogTitle } from "@mui/material";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import { Box } from "@mui/material";
 import { useTranslations } from "next-intl";
-import { PersonaDatasetDto } from "@myorg/shared/dto";
+import { DatasetImageDto, PersonaDatasetDto } from "@myorg/shared/dto";
 import { StyledDialog } from "@/components/ui/StyledDialog";
 import LoadingElement from "@/components/feedback/LoadingElement";
 import DatasetGenerateForm from "@/components/form/DatasetGenerateForm";
@@ -17,6 +18,8 @@ interface Props {
     reserve?: PersonaDatasetDto;
     /** Начальный промпт («Сгенерировать по описанию») */
     initialPrompt?: string;
+    /** «Дополнить»: выбранные фото-референсы (иначе — обычное «Сгенерировать») */
+    references?: DatasetImageDto[];
     onClose: () => void;
 }
 
@@ -27,17 +30,29 @@ export function DatasetGenerateDialog({
     dataset,
     reserve,
     initialPrompt,
+    references,
     onClose,
 }: Props) {
     const t = useTranslations();
-    const models = useAvailableAiModels(["TEXT_TO_IMAGE"]);
+    const augment = (references?.length ?? 0) > 0;
+    const models = useAvailableAiModels([
+        augment ? "IMAGE_EDIT" : "TEXT_TO_IMAGE",
+    ]);
 
     return (
         <StyledDialog open={open} onClose={onClose} fullWidth maxWidth="sm">
             <DialogTitle sx={{ pb: 1 }}>
                 <Box display="flex" alignItems="center" gap={1}>
-                    <AutoAwesomeIcon color="primary" />
-                    {t("pages.admin.personas.photos.generate.title")}
+                    {augment ? (
+                        <AutoFixHighIcon color="primary" />
+                    ) : (
+                        <AutoAwesomeIcon color="primary" />
+                    )}
+                    {t(
+                        augment
+                            ? "pages.admin.personas.photos.augment.title"
+                            : "pages.admin.personas.photos.generate.title",
+                    )}
                 </Box>
             </DialogTitle>
             <DialogContent sx={{ pt: "7px !important" }}>
@@ -47,6 +62,7 @@ export function DatasetGenerateDialog({
                         dataset={dataset}
                         reserve={reserve}
                         initialPrompt={initialPrompt}
+                        references={references}
                         onDone={onClose}
                         onCancel={onClose}
                     />

@@ -3,6 +3,9 @@
 import { Box, Slide } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import CloseIcon from "@mui/icons-material/Close";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import { AUGMENT_MAX_REFERENCES } from "@myorg/shared/form";
+import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import { useTranslations } from "next-intl";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledButton } from "@/components/ui/StyledButton";
@@ -14,8 +17,11 @@ export function DatasetSelectionBar({
     onClear,
     loading,
     moveMenu,
+    onAugment,
 }: {
     count: number;
+    /** «Дополнить» по выбранным фото (1–AUGMENT_MAX_REFERENCES) */
+    onAugment?: () => void;
     onDelete: () => void;
     onClear: () => void;
     loading?: boolean;
@@ -53,6 +59,34 @@ export function DatasetSelectionBar({
                         count,
                     })}
                 </StyledTypography>
+                {onAugment && (
+                    <StyledTooltip
+                        title={
+                            count > AUGMENT_MAX_REFERENCES
+                                ? t(
+                                      "pages.admin.personas.photos.augment.tooMany",
+                                      { max: AUGMENT_MAX_REFERENCES },
+                                  )
+                                : t(
+                                      "pages.admin.personas.photos.augment.buttonHint",
+                                  )
+                        }
+                    >
+                        <span>
+                            <StyledButton
+                                size="small"
+                                variant="contained"
+                                startIcon={<AutoFixHighIcon />}
+                                onClick={onAugment}
+                                disabled={count > AUGMENT_MAX_REFERENCES}
+                            >
+                                {t(
+                                    "pages.admin.personas.photos.augment.button",
+                                )}
+                            </StyledButton>
+                        </span>
+                    </StyledTooltip>
+                )}
                 {moveMenu}
                 <StyledButton
                     size="small"

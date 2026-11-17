@@ -444,6 +444,10 @@ function GenerationCard({
                 </StyledTypography>
                 <StyledTypography variant="caption" color="text.secondary">
                     {[
+                        g.references > 0 &&
+                            t("pages.admin.personas.photos.augment.byPhotos", {
+                                count: g.references,
+                            }),
                         g.size &&
                             `${t(`pages.admin.personas.photos.generate.sizes.${g.size}`)} ${GENERATE_SIZES[g.size].width}×${GENERATE_SIZES[g.size].height}`,
                         model?.name ?? g.modelId,
@@ -731,9 +735,12 @@ function GenerationCard({
 }
 
 /** Настройки прошлого запуска для «Повторить» (битые — null, кнопки нет) */
-function repeatParams(
-    task: TaskDto,
-): (GenerateDatasetImagesDtoOutput & { datasetId: string }) | null {
+function repeatParams(task: TaskDto):
+    | (GenerateDatasetImagesDtoOutput & {
+          datasetId: string;
+          referenceIds?: string[];
+      })
+    | null {
     const parsed = GenerateDatasetImagesTaskParamsSchema.safeParse(task.params);
     return parsed.success ? parsed.data : null;
 }

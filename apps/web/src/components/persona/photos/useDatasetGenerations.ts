@@ -60,6 +60,8 @@ export interface DatasetGeneration {
     /** Сколько фото было в запуске — столько сделает «Повторить» */
     repeatCount: number;
     prompt: string;
+    /** «Дополнить»: сколько фото-референсов (0 — обычная генерация) */
+    references: number;
     size: GenerateSize | null;
     modelId: string | null;
 }
@@ -70,6 +72,8 @@ interface GenerateParams {
     prompt?: string;
     size?: GenerateSize;
     modelId?: string;
+    /** «Дополнить»: фото-референсы */
+    referenceIds?: string[];
 }
 
 interface GenerateResult {
@@ -116,6 +120,9 @@ function toGeneration(
 ): DatasetGeneration {
     const params = task.params as GenerateParams;
     const count = Number(params.count) || 0;
+    const references = Array.isArray(params.referenceIds)
+        ? params.referenceIds.length
+        : 0;
     const ready = (task.result as GenerateResult | null)?.items ?? {};
     const skipped = new Set(task.skipItems);
     const active = isActiveTask(task);
@@ -187,8 +194,10 @@ function toGeneration(
         retryCount: active ? 0 : missed,
         repeatCount: count,
         prompt: params.prompt ?? "",
-        size: params.size ?? null,
+        // У «Дополнить» размер — как у фото-референса, не из params.size
+        size: references > 0 ? null : (params.size ?? null),
         modelId: params.modelId ?? null,
+        references,
     };
 }
 

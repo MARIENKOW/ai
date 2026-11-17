@@ -11,13 +11,14 @@ import {
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import CropPortraitIcon from "@mui/icons-material/CropPortrait";
 import CropSquareIcon from "@mui/icons-material/CropSquare";
 import CropLandscapeIcon from "@mui/icons-material/CropLandscape";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import { useLocale, useTranslations } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PersonaDatasetDto } from "@myorg/shared/dto";
+import { DatasetImageDto, PersonaDatasetDto } from "@myorg/shared/dto";
 import {
     GENERATE_COUNT_PRESETS,
     GENERATE_DEFAULT_SIZE,
@@ -54,7 +55,10 @@ import { useAdminAuth } from "@/components/wrappers/auth/AdminAuthProvider";
 import useForm from "@/hooks/useForm";
 import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
 import { useTaskCache } from "@/hooks/tanstack/useTasks";
-import { generateDatasetImages } from "@/hooks/tanstack/useDatasetMutations";
+import {
+    augmentDatasetImages,
+    generateDatasetImages,
+} from "@/hooks/tanstack/useDatasetMutations";
 import { errorFormHandlerWithAlert } from "@/helpers/error/error.handler.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 
@@ -74,19 +78,30 @@ interface Props {
     reserve?: PersonaDatasetDto;
     /** Начальный промпт («Сгенерировать по описанию» из «Описать фото») */
     initialPrompt?: string;
+    /**
+     * «Дополнить»: 1–4 фото персоны — новые фото той же персоны по ним (модель правки по фото).
+     * Без размера и негатива: размер — как у первого фото
+     */
+    references?: DatasetImageDto[];
     onDone: () => void;
     onCancel: () => void;
 }
 
-/** Окно «Сгенерировать»: промпт, сколько, размер, куда, паспорт, модель, оценка времени */
+/**
+ * Окно «Сгенерировать»: промпт, сколько, размер, куда, паспорт, модель, оценка времени.
+ * С references — «Дополнить»: те же поля, кроме размера и негатива, плюс превью фото-референсов
+ */
 export default function DatasetGenerateForm({
     personaId,
     dataset,
     reserve,
     initialPrompt,
+    references,
     onDone,
     onCancel,
 }: Props) {
+    const augment = (references?.length ?? 0) > 0;
+    const capability = augment ? "IMAGE_EDIT" : "TEXT_TO_IMAGE";
     const t = useTranslations();
     const locale = useLocale() as AvailableLanguage;
     const router = useRouter();
@@ -95,7 +110,7 @@ export default function DatasetGenerateForm({
     const nameOf = useDatasetName();
     const { syncAll } = useTaskCache();
     const { data: available, isPending: modelsLoading } = useAvailableAiModels([
-        "TEXT_TO_IMAGE",
+        capability,
     ]);
     // Генерировать можно только моделями, подключёнными к ComfyUI
     const models = (available?.models ?? []).filter((m) => m.connected);
@@ -113,10 +128,10 @@ export default function DatasetGenerateForm({
         },
     });
 
-    // Модель по умолчанию для «фото по тексту», если подключена; иначе первая
+    // Модель по умолчанию для действия («фото по тексту» / «правка по фото»), если подключена; иначе первая
     useEffect(() => {
         if (!available || form.getValues("modelId")) return;
-        const preferred = available.defaults.TEXT_TO_IMAGE;
+        const preferred = available.defaults[capability];
         const next = models.some((m) => m.id === preferred)
             ? preferred!
             : (models[0]?.id ?? "");
@@ -143,6 +158,22 @@ export default function DatasetGenerateForm({
         { setError },
     ) => {
         try {
+            if (augment) {
+                await augmentDatasetImages(personaId, dataset.id, {
+                    prompt: values.prompt,
+                    count: Number(values.count),
+                    usePassport: values.usePassport ?? true,
+                    datasetId: values.datasetId || dataset.id,
+                    modelId: values.modelId || undefined,
+                    referenceIds: references!.map((r) => r.id),
+                });
+                syncAll();
+                snackbarSuccess(
+                    t("pages.admin.personas.photos.augment.started"),
+                );
+                onDone();
+                return;
+            }
             await generateDatasetImages(personaId, dataset.id, {
                 prompt: values.prompt,
                 // Только для моделей, где негатив работает (cfg > 1)
@@ -184,18 +215,27 @@ export default function DatasetGenerateForm({
             <FormProvider form={form}>
                 <Form<Values> onSubmit={handleSubmit} form={form}>
                     <Box display="flex" flexDirection="column" gap={2}>
+                        {augment && (
+                            <ReferencesPreview images={references ?? []} />
+                        )}
                         <FormTextField<Values>
                             name="prompt"
-                            label="pages.admin.personas.photos.generate.prompt"
+                            label={
+                                augment
+                                    ? "pages.admin.personas.photos.augment.prompt"
+                                    : "pages.admin.personas.photos.generate.prompt"
+                            }
                             multiline
                             minRows={3}
                             autoFocus
                             helperText={t(
-                                "pages.admin.personas.photos.generate.promptHint",
+                                augment
+                                    ? "pages.admin.personas.photos.augment.promptHint"
+                                    : "pages.admin.personas.photos.generate.promptHint",
                             )}
                         />
 
-                        {selected?.supportsNegative && (
+                        {!augment && selected?.supportsNegative && (
                             <FormTextField<Values>
                                 name="negativePrompt"
                                 label="pages.admin.personas.photos.generate.negative"
@@ -333,8 +373,8 @@ export default function DatasetGenerateForm({
                             )}
                         </FieldControll>
 
-                        {/* Размер */}
-                        <Box>
+                        {/* Размер — у «Дополнить» как у первого фото */}
+                        <Box display={augment ? "none" : undefined}>
                             <StyledTypography
                                 variant="caption"
                                 color="text.secondary"
@@ -420,7 +460,9 @@ export default function DatasetGenerateForm({
                                 }
                             >
                                 {t(
-                                    "pages.admin.personas.photos.generate.noModels",
+                                    augment
+                                        ? "pages.admin.personas.photos.augment.noModels"
+                                        : "pages.admin.personas.photos.generate.noModels",
                                 )}
                             </StyledAlert>
                         ) : (
@@ -489,12 +531,20 @@ export default function DatasetGenerateForm({
                                 fullWidth
                                 type="submit"
                                 variant="contained"
-                                startIcon={<AutoAwesomeIcon />}
+                                startIcon={
+                                    augment ? (
+                                        <AutoFixHighIcon />
+                                    ) : (
+                                        <AutoAwesomeIcon />
+                                    )
+                                }
                                 disabled={noModels || modelsLoading}
                                 loading={form.formState.isSubmitting}
                             >
                                 {t(
-                                    "pages.admin.personas.photos.generate.submit",
+                                    augment
+                                        ? "pages.admin.personas.photos.augment.submit"
+                                        : "pages.admin.personas.photos.generate.submit",
                                 )}
                             </StyledButton>
                         </Box>
@@ -502,5 +552,55 @@ export default function DatasetGenerateForm({
                 </Form>
             </FormProvider>
         </FormConfigProvider>
+    );
+}
+
+/** «Дополнить»: фото-референсы, по которым будут новые фото (первое задаёт размер) */
+function ReferencesPreview({ images }: { images: DatasetImageDto[] }) {
+    const t = useTranslations();
+    return (
+        <Box
+            sx={(theme) => ({
+                display: "flex",
+                flexDirection: "column",
+                gap: 1,
+                p: 1.25,
+                borderRadius: 2,
+                bgcolor: alpha(theme.palette.primary.main, 0.06),
+            })}
+        >
+            <StyledTypography variant="caption" fontWeight={600}>
+                {t("pages.admin.personas.photos.augment.references", {
+                    count: images.length,
+                })}
+            </StyledTypography>
+            <Box display="flex" gap={1} flexWrap="wrap">
+                {images.map((image, i) => (
+                    <Box
+                        key={image.id}
+                        component="img"
+                        src={(image.train ?? image.original).url}
+                        alt=""
+                        sx={(theme) => ({
+                            width: 72,
+                            height: 72,
+                            objectFit: "cover",
+                            borderRadius: 1.5,
+                            outline:
+                                i === 0
+                                    ? `2px solid ${theme.palette.primary.main}`
+                                    : "none",
+                        })}
+                    />
+                ))}
+            </Box>
+            <StyledTypography
+                variant="caption"
+                color="text.secondary"
+                lineHeight={1.4}
+            >
+                {t("pages.admin.personas.photos.augment.referencesHint")}
+            </StyledTypography>
+        </Box>
     );
 }

@@ -8,6 +8,7 @@ import {
     PersonaDatasetDto,
 } from "@myorg/shared/dto";
 import {
+    AugmentDatasetImagesDtoOutput,
     DescribeDatasetImagesDtoInput,
     GenerateDatasetImagesDtoOutput,
 } from "@myorg/shared/form";
@@ -311,8 +312,22 @@ export function useRepeatGeneration() {
             body,
         }: {
             personaId: string;
-            body: GenerateDatasetImagesDtoOutput & { datasetId: string };
-        }) => generateDatasetImages(personaId, body.datasetId, body),
+            body: GenerateDatasetImagesDtoOutput & {
+                datasetId: string;
+                referenceIds?: string[];
+            };
+        }) =>
+            // «Дополнить» (были фото-референсы) — тем же путём, иначе обычная генерация
+            body.referenceIds?.length
+                ? augmentDatasetImages(personaId, body.datasetId, {
+                      prompt: body.prompt,
+                      count: body.count,
+                      usePassport: body.usePassport,
+                      datasetId: body.datasetId,
+                      modelId: body.modelId,
+                      referenceIds: body.referenceIds,
+                  })
+                : generateDatasetImages(personaId, body.datasetId, body),
         onSuccess: () =>
             snackbarSuccess(t("pages.admin.personas.photos.generate.started")),
         onError: (error) => {
@@ -342,6 +357,15 @@ export function useDescribeImages(personaId: string, datasetId: string) {
         onError: (error) => errorHandler({ error, t }),
         onSettled: () => syncLists(),
     });
+}
+
+/** «Дополнить»: задача генерации по фото-референсам (форма сама обрабатывает ошибки) */
+export function augmentDatasetImages(
+    personaId: string,
+    id: string,
+    body: AugmentDatasetImagesDtoOutput,
+) {
+    return service.augment(personaId, id, body).then((r) => r.data);
 }
 
 export function generateDatasetImages(

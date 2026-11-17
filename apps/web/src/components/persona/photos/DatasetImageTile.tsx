@@ -5,6 +5,7 @@ import { Box, Checkbox } from "@mui/material";
 import { alpha, keyframes } from "@mui/material/styles";
 import NotesIcon from "@mui/icons-material/Notes";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import { useTranslations } from "next-intl";
 import { DatasetImageDto } from "@myorg/shared/dto";
 import { StyledTooltip } from "@/components/ui/StyledTooltip";
@@ -41,6 +42,14 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
         const t = useTranslations();
         const src = (image.train ?? image.original).url;
         const hasCaption = image.caption.trim().length > 0;
+        // Сделано нейросетью: по тексту (✨) или «Дополнить» по фото (волшебная палочка)
+        const ai = image.source !== "UPLOAD";
+        const augmented = image.source === "AUGMENTED";
+        const aiLabel = t(
+            augmented
+                ? "pages.admin.personas.photos.augment.augmented"
+                : "pages.admin.personas.photos.generate.generated",
+        );
 
         return (
             <Box
@@ -52,7 +61,7 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
                     position: "relative",
                     aspectRatio: "1 / 1",
                     // Сгенерированное фото плавно проявляется на месте заготовки
-                    ...(image.source === "GENERATED" && {
+                    ...(ai && {
                         animation: `${appear} 0.5s ease-out`,
                     }),
                     borderRadius: 2,
@@ -135,15 +144,13 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
                     }}
                 />
 
-                {/* ✨ — сгенерировано (source = GENERATED) */}
-                {image.source === "GENERATED" && (
+                {/* ✨ — сгенерировано по тексту, палочка — «Дополнено» по фото */}
+                {ai && (
                     <StyledTooltip
                         title={
                             image.generation?.prompt
-                                ? `${t("pages.admin.personas.photos.generate.generated")}: ${image.generation.prompt}`
-                                : t(
-                                      "pages.admin.personas.photos.generate.generated",
-                                  )
+                                ? `${aiLabel}: ${image.generation.prompt}`
+                                : aiLabel
                         }
                         placement="top"
                     >
@@ -163,7 +170,11 @@ export const DatasetImageTile = forwardRef<HTMLDivElement, Props>(
                                 "& svg": { fontSize: 14 },
                             })}
                         >
-                            <AutoAwesomeIcon />
+                            {augmented ? (
+                                <AutoFixHighIcon />
+                            ) : (
+                                <AutoAwesomeIcon />
+                            )}
                         </Box>
                     </StyledTooltip>
                 )}

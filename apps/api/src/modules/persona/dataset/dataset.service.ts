@@ -187,7 +187,7 @@ export class DatasetService {
     }
 
     /**
-     * «Дополнить»: новые фото той же персоны по 1–4 её фото из этого набора (модель правки
+     * «Дополнить»: новые фото той же персоны по 1–4 её фото (модель правки
      * по фото). Это та же задача генерации, только с referenceIds — фото придут с пометкой
      * AUGMENTED. Куда класть — этот набор или «Запас».
      */
@@ -198,8 +198,12 @@ export class DatasetService {
         body: AugmentDatasetImagesDtoOutput,
     ): Promise<TaskDto> {
         const source = await this.find(actor, personaId, id);
+        // Референсы — фото этой персоны (обычно из этого набора; «Повторить» может прийти из «Запаса»)
         const found = await this.prisma.datasetImage.count({
-            where: { datasetId: id, id: { in: body.referenceIds } },
+            where: {
+                id: { in: body.referenceIds },
+                dataset: { personaId },
+            },
         });
         if (found !== body.referenceIds.length) {
             throw new ValidationException<Record<string, unknown>>({

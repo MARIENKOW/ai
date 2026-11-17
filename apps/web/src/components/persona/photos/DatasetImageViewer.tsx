@@ -10,6 +10,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import SubjectIcon from "@mui/icons-material/Subject";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import { useTranslations } from "next-intl";
 import { DatasetImageCaptionMetaDto, DatasetImageDto } from "@myorg/shared/dto";
 import { smartDate } from "@myorg/shared/utils";
@@ -259,16 +260,38 @@ export function DatasetImageViewer({
                                     gap={0.75}
                                     color="primary.main"
                                 >
-                                    <AutoAwesomeIcon sx={{ fontSize: 16 }} />
+                                    {image.source === "AUGMENTED" ? (
+                                        <AutoFixHighIcon
+                                            sx={{ fontSize: 16 }}
+                                        />
+                                    ) : (
+                                        <AutoAwesomeIcon
+                                            sx={{ fontSize: 16 }}
+                                        />
+                                    )}
                                     <StyledTypography
                                         variant="subtitle2"
                                         fontWeight={700}
                                     >
                                         {t(
-                                            "pages.admin.personas.photos.generate.generated",
+                                            image.source === "AUGMENTED"
+                                                ? "pages.admin.personas.photos.augment.augmented"
+                                                : "pages.admin.personas.photos.generate.generated",
                                         )}
                                     </StyledTypography>
                                 </Box>
+                                {image.generation.referenceIds.length > 0 && (
+                                    <ReferenceThumbs
+                                        ids={image.generation.referenceIds}
+                                        images={images}
+                                        onOpen={(id) => {
+                                            const i = images.findIndex(
+                                                (x) => x.id === id,
+                                            );
+                                            if (i >= 0) onIndexChange(i);
+                                        }}
+                                    />
+                                )}
                                 <StyledTypography
                                     variant="caption"
                                     color="text.secondary"
@@ -372,6 +395,50 @@ export function DatasetImageViewer({
                 </Box>
             </Dialog>
         </>
+    );
+}
+
+/** «Дополнено по фото»: миниатюры референсов (удалённые — просто счётчиком), клик — открыть */
+function ReferenceThumbs({
+    ids,
+    images,
+    onOpen,
+}: {
+    ids: string[];
+    images: DatasetImageDto[];
+    onOpen: (id: string) => void;
+}) {
+    const t = useTranslations();
+    const found = ids
+        .map((id) => images.find((i) => i.id === id))
+        .filter((i): i is DatasetImageDto => !!i);
+
+    return (
+        <Box display="flex" flexDirection="column" gap={0.5}>
+            <StyledTypography variant="caption" color="text.secondary">
+                {t("pages.admin.personas.photos.augment.byPhotos", {
+                    count: ids.length,
+                })}
+            </StyledTypography>
+            <Box display="flex" gap={0.75} flexWrap="wrap">
+                {found.map((ref) => (
+                    <Box
+                        key={ref.id}
+                        component="img"
+                        src={(ref.train ?? ref.original).url}
+                        alt=""
+                        onClick={() => onOpen(ref.id)}
+                        sx={{
+                            width: 48,
+                            height: 48,
+                            objectFit: "cover",
+                            borderRadius: 1,
+                            cursor: "pointer",
+                        }}
+                    />
+                ))}
+            </Box>
+        </Box>
     );
 }
 

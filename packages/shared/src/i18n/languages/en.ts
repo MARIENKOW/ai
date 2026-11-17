@@ -346,6 +346,26 @@ export const en: MessageStructure = {
                         dragHint:
                             "With a filter the order does not change — photos can only be dragged to another set",
                     },
+                    augment: {
+                        title: "Augment",
+                        button: "Augment",
+                        buttonHint:
+                            "New photos of the same persona from the selected ones: other poses, places, outfits",
+                        tooMany: "Select no more than {max} photos for “Augment”",
+                        fromPhoto: "Augment from this photo",
+                        prompt: "What to do: new scene, pose, outfit",
+                        promptHint:
+                            "For example: “full body in an autumn park, in a beige coat, evening light”. The site adds “the same person as in the photo” and a request to keep the face and figure",
+                        references: "From photos · {count}",
+                        referencesHint:
+                            "The face and figure are taken from here. The new photo has the size of the first one (highlighted). Best: a clear close-up face + a full-body photo",
+                        submit: "Augment",
+                        started: "“Augment” started — photos will appear in the set as they are ready",
+                        noModels:
+                            "No model for “Augment”. Enable FLUX 3 Image Klein or Fibo 2.0 Edit Turbo in “Base models”.",
+                        augmented: "Augmented",
+                        byPhotos: "From photos · {count}",
+                    },
                     describe: {
                         title: "Describe photo",
                         modes: {
