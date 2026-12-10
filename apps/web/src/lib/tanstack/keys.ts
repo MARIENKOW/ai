@@ -87,6 +87,11 @@ export const personaKeys = {
     detail: (id: string) => [...personaKeys.all, "detail", id] as const,
 };
 
+/** «Общая папка» текущего админа */
+export const sharedPhotoKeys = {
+    all: ["shared-photos"] as const,
+};
+
 export const datasetKeys = {
     all: (personaId: string) => ["datasets", personaId] as const,
     list: (personaId: string) =>

@@ -21,7 +21,6 @@ import {
     APPEARANCE_AGE_MAX,
     DATASET_CAPTION_MAX_LENGTH,
     DATASET_UPLOAD_MAX_FILES,
-    DATASET_MAX_IMAGES,
     GENERATE_MAX_COUNT,
     DATASET_IMAGE_MIN_SIDE,
     DATASET_IMAGE_CONFIG,
@@ -112,9 +111,7 @@ export const en: MessageStructure = {
                 "No model for describing photos — enable Florence-2 PromptGen in “Base models”",
         },
         dataset: {
-            reserveLocked: "The reserve cannot be renamed or deleted",
             sameDataset: "The photos are already in this set",
-            full: `A set can hold up to ${DATASET_MAX_IMAGES} photos`,
             caption: {
                 max: `maximum ${DATASET_CAPTION_MAX_LENGTH} characters`,
             },
@@ -319,6 +316,19 @@ export const en: MessageStructure = {
                 },
             },
             personas: {
+                /** “Shared folder” above persona pages: photos without a persona */
+                sharedPhotos: {
+                    title: "Shared folder",
+                    empty:
+                        "Empty — drag photos here from a set to take them to another persona",
+                    dragHere: "Drag here — the photos become shared",
+                    dropHere: "Release — the photos move to the shared folder",
+                    expand: "Expand",
+                    collapse: "Collapse",
+                    moved: "Moved to the shared folder: {count}",
+                    openPhotosTab:
+                        "To move into a set, open the persona's “Photos” tab",
+                },
                 name: "Personas",
                 empty: "No personas yet",
                 emptyHint:
@@ -395,7 +405,6 @@ export const en: MessageStructure = {
                         started:
                             "Captioning started — captions appear on photos as they are ready",
                         describing: "Captioning this photo…",
-                        cardTitle: "Captions · {mode}",
                         trigger: {
                             busy: "Captioning · {done} of {total}",
                             partial:
@@ -485,7 +494,7 @@ export const en: MessageStructure = {
                             probeOk: "ComfyUI is back — continuing",
                             repeat: "Repeat",
                             repeatHint:
-                                "{count} more photos with the same prompt",
+                                "Open generation with the same settings · {count} photos",
                             resuming: "Resuming after a server restart…",
                             retryMissing: "Finish {count}",
                             resume: "Resume · {count}",
@@ -533,7 +542,7 @@ export const en: MessageStructure = {
                         negativeHint:
                             "What must not be in the photo: blurry, extra fingers, watermark…",
                         promptHint:
-                            "Scene, clothes, place, light, angle — preferably in English. Appearance comes from the passport.",
+                            "Scene, clothes, place, light, angle — preferably in English.",
                         count: "How many photos",
                         custom: "Custom",
                         size: "Size",
@@ -543,10 +552,6 @@ export const en: MessageStructure = {
                             landscape: "Landscape",
                         },
                         target: "Where to put",
-                        passport: "Add the appearance passport",
-                        passportHint: "Added to the prompt: {prompt}",
-                        passportEmpty:
-                            "The passport is empty — fill it in on the Overview tab for a more stable appearance",
                         model: "Model",
                         noModels:
                             "No enabled text-to-photo model on this hardware",
@@ -564,8 +569,7 @@ export const en: MessageStructure = {
                             size: "Size",
                             seed: "Seed",
                             fullPrompt: "Full prompt",
-                            fullPromptHint:
-                                "As sent to the model (with the persona's appearance)",
+                            fullPromptHint: "As sent to the model",
                             loras: "LoRA",
                             noLoras: "No LoRA",
                             loraModel: "uploaded",
@@ -574,20 +578,39 @@ export const en: MessageStructure = {
                             settings: "Settings",
                             copy: "Copy",
                             copied: "Copied",
+                            launchTitle: "Run settings",
+                            sizeByReference:
+                                "same as the first reference photo",
+                            seedLater:
+                                "each photo has its own — shown on the finished photo",
                         },
                         promptLabel: "Prompt",
                         details: "{model} · {width}×{height} · seed {seed}",
                     },
-                    reserve: {
-                        name: "Reserve",
-                        hint: "Photos “for later”: not used for training. Drag extra photos here from a set, or from here into the right set.",
-                        emptyTitle: "Reserve is empty",
-                        emptyHint:
-                            "Drag photos here from a set — they will be kept and not used for training.",
+                    repeat: {
+                        modelMissing:
+                            "Model “{model}” is missing or not connected — “{chosen}” selected",
+                        modelMissingNone:
+                            "Model “{model}” is missing or not connected, and there is no other suitable one",
+                        loraGone:
+                            "LoRA “{lora}” no longer exists or doesn't fit “{model}” — removed",
+                        loraNoFile: "LoRA “{lora}”: no file in ComfyUI — removed",
+                        loraNoCheckpoint:
+                            "LoRA “{lora}”: no ready checkpoints — removed",
+                        referencesGone:
+                            "The reference photos are no longer in this set — it will be a regular text generation",
+                        referencesMissing:
+                            "Reference photos no longer in the set: {count} — the rest will be used",
+                        setting: {
+                            locked: "“{setting}”: locked by a superadmin — {used} instead of {value}",
+                            invalid:
+                                "“{setting}”: {value} is no longer allowed — {used} will be used",
+                            missing:
+                                "Weights version “{value}” is missing or not downloaded — “{used}” will be used",
+                        },
                     },
                     move: {
                         to: "Move to…",
-                        toReserve: "To reserve",
                         dropHere: "Move here",
                         moved: "Photos moved: {count} → “{name}”",
                         dragging: "Photos: {count}",
@@ -649,6 +672,7 @@ export const en: MessageStructure = {
                         prev: "Previous",
                         next: "Next",
                         close: "Close",
+                        cancelPending: "Cancel this photo",
                     },
                     selection: {
                         selected: "Selected: {count}",

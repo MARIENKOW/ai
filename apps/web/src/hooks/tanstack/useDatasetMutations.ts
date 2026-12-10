@@ -13,17 +13,14 @@ import {
     GenerateDatasetImagesDtoOutput,
 } from "@myorg/shared/form";
 import { HTTP_STATUSES } from "@myorg/shared/http";
-import { datasetKeys, personaKeys } from "@/lib/tanstack/keys";
+import { datasetKeys, personaKeys, sharedPhotoKeys } from "@/lib/tanstack/keys";
 import DatasetService from "@/services/persona/dataset.service";
 import { $apiAdminClient } from "@/utils/api/admin/fetch.admin.client";
 import { errorHandler } from "@/helpers/error/error.handler.helper";
 import { isApiErrorResponse } from "@/helpers/error/error.type.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 import { snackbarWarning } from "@/utils/snackbar/snackbar.warning";
-import { snackbarError } from "@/utils/snackbar/snackbar.error";
 import { useTaskCache } from "@/hooks/tanstack/useTasks";
-import { showModelSettingsError } from "@/components/aiModels/modelSettingsError";
-import { useModelSettingsPush } from "@/components/aiModels/useModelSettingsPush";
 
 const service = new DatasetService($apiAdminClient);
 
@@ -35,7 +32,7 @@ const isConflict = (error: unknown) =>
  * Набор занят (409): генерацией (dataset.generating) или обучением LoRA, которое ещё
  * не забрало фото (dataset.training) — предупреждение, иначе общая обработка
  */
-function handleDatasetError(
+export function handleDatasetError(
     error: unknown,
     t: Parameters<typeof errorHandler>[0]["t"],
 ) {
@@ -256,7 +253,45 @@ export function useDeleteDatasetImages(personaId: string, datasetId: string) {
 }
 
 /**
- * Перенос фото в другой набор (или «Запас»): из текущего набора убираются сразу,
+ * В общую папку: из набора убираются сразу, папка и список наборов перечитываются
+ */
+export function useMoveToShared(personaId: string, datasetId: string) {
+    const t = useTranslations();
+    const queryClient = useQueryClient();
+    const { setImages, cancel, syncDetail, getDetail, syncList } =
+        useDatasetCache(personaId);
+
+    return useMutation({
+        mutationFn: (ids: string[]) =>
+            service.moveToShared(personaId, datasetId, ids),
+        onMutate: async (ids) => {
+            await cancel(datasetId);
+            const previous = getDetail(datasetId)?.images;
+            setImages(datasetId, (images) =>
+                images.filter((i) => !ids.includes(i.id)),
+            );
+            return { previous };
+        },
+        onSuccess: (_, ids) =>
+            snackbarSuccess(
+                t("pages.admin.personas.sharedPhotos.moved", {
+                    count: ids.length,
+                }),
+            ),
+        onError: (error, _, ctx) => {
+            if (ctx?.previous) setImages(datasetId, () => ctx.previous!);
+            handleDatasetError(error, t);
+        },
+        onSettled: () => {
+            syncDetail(datasetId);
+            syncList();
+            queryClient.invalidateQueries({ queryKey: sharedPhotoKeys.all });
+        },
+    });
+}
+
+/**
+ * Перенос фото в другой набор: из текущего набора убираются сразу,
  * целевой набор и список наборов перечитываются.
  */
 export function useMoveDatasetImages(personaId: string, datasetId: string) {
@@ -310,68 +345,6 @@ export function updateDataset(
 }
 
 /** «Сгенерировать» в набор — для формы (ошибки полей обрабатывает форма); возвращает задачу */
-/**
- * «Повторить» генерацию: новая задача с теми же настройками (промпт, количество, размер,
- * паспорт, набор, модель); seed — новые, поэтому фото другие
- */
-export function useRepeatGeneration() {
-    const t = useTranslations();
-    const openSettings = useModelSettingsPush();
-    const { syncAll } = useTaskCache();
-
-    return useMutation({
-        mutationFn: ({
-            personaId,
-            body,
-        }: {
-            personaId: string;
-            body: GenerateDatasetImagesDtoOutput & {
-                datasetId: string;
-                referenceIds?: string[];
-            };
-        }) =>
-            // «Дополнить» (были фото-референсы) — тем же путём, иначе обычная генерация
-            body.referenceIds?.length
-                ? augmentDatasetImages(personaId, body.datasetId, {
-                      prompt: body.prompt,
-                      count: body.count,
-                      usePassport: body.usePassport,
-                      datasetId: body.datasetId,
-                      modelId: body.modelId,
-                      referenceIds: body.referenceIds,
-                      // Снимок настроек: изменились — сервер откажет со списком
-                      config: body.config,
-                      // Те же LoRA с той же силой (файл — по текущему выбору чекпоинта)
-                      loras: body.loras ?? [],
-                  })
-                : generateDatasetImages(personaId, body.datasetId, body),
-        onSuccess: () =>
-            snackbarSuccess(t("pages.admin.personas.photos.generate.started")),
-        onError: (error) => {
-            // Изменились настройки модели / версия весов не скачана — с кнопкой «Открыть настройки»
-            if (
-                showModelSettingsError(
-                    error,
-                    t("pages.admin.aiModels.params.openSettings"),
-                    openSettings,
-                )
-            ) {
-                return;
-            }
-            // Ошибка поля формы (набор заполнен, нет модели) — тоже показываем
-            const field = isApiErrorResponse(error)
-                ? Object.values(
-                      ((error as { data?: { fields?: object } }).data?.fields ??
-                          {}) as Record<string, string[]>,
-                  )[0]?.[0]
-                : undefined;
-            if (field) snackbarError(t(field as Parameters<typeof t>[0]));
-            else handleDatasetError(error, t);
-        },
-        onSettled: () => syncAll(),
-    });
-}
-
 /** «Описать фото»: задача; текст появится в её result (SSE обновит кэш задач) */
 export function useDescribeImages(personaId: string, datasetId: string) {
     const t = useTranslations();

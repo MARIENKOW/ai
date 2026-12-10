@@ -1,14 +1,18 @@
 // Набор фото персоны (датасет) — «ядро» внешности.
 // На одном наборе можно обучить несколько LoRA.
-// kind = RESERVE — «Запас»: один на персону, фото «на потом», в обучении не участвует.
+// kind = SHARED — «Общая папка» админа: фото без персоны (буфер между персонами, временные),
+// одна на админа; personaId = null, ownerId — чья. У обычных наборов ownerId = null (владелец — у персоны).
 model PersonaDataset {
     id   String      @id @default(uuid())
     name String
     note String?
     kind DatasetKind @default(REGULAR)
 
-    personaId String
-    persona   Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
+    personaId String?
+    persona   Persona? @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+    ownerId String?
+    owner   Admin?  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
     images DatasetImage[]
     // LoRA, обученные на этом наборе
@@ -18,6 +22,8 @@ model PersonaDataset {
     updatedAt DateTime @updatedAt
 
     @@index([personaId, kind])
+    // Одна общая папка на админа (у обычных наборов ownerId = null — ограничение их не касается)
+    @@unique([ownerId, kind])
     @@map("persona_datasets")
 }
 
@@ -61,6 +67,6 @@ enum DatasetImageSource {
 }
 
 enum DatasetKind {
-    REGULAR // обычный набор — для обучения
-    RESERVE // «Запас» персоны
+    REGULAR // обычный набор персоны — для обучения
+    SHARED  // «Общая папка» админа (без персоны)
 }

@@ -39,7 +39,7 @@ export function GenerationItemRow({
     cancelledTask: boolean;
     removing: boolean;
     onRemove?: () => void;
-    /** Открыть готовое фото в просмотре */
+    /** Открыть фото в просмотре (готовое — само фото, идущее — заглушка с прогрессом) */
     onOpen?: () => void;
 }) {
     const theme = useTheme();
@@ -146,7 +146,7 @@ export function GenerationItemRow({
             }}
         >
             <Box
-                onClick={thumb && onOpen ? onOpen : undefined}
+                onClick={onOpen}
                 sx={{
                     width: 40,
                     height: 40,
@@ -156,7 +156,7 @@ export function GenerationItemRow({
                     bgcolor: `rgba(${channel} / 0.1)`,
                     display: "grid",
                     placeItems: "center",
-                    cursor: thumb && onOpen ? "pointer" : "default",
+                    cursor: onOpen ? "pointer" : "default",
                 }}
             >
                 {thumb ? (

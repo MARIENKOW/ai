@@ -137,7 +137,8 @@ export const mapDataset = (dataset: DatasetWithCover): PersonaDatasetDto => {
     const first = dataset.images[0];
     return {
         id: dataset.id,
-        personaId: dataset.personaId,
+        // Наборы персоны (у общей папки персоны нет — она отдаётся отдельно)
+        personaId: dataset.personaId ?? "",
         kind: dataset.kind,
         name: dataset.name,
         note: dataset.note ?? null,

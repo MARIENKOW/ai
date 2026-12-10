@@ -16,6 +16,7 @@ import {
     DatasetImageGenerationDto,
     GenerationLoraDto,
 } from "@myorg/shared/dto";
+import { GenerationLaunch } from "@/components/persona/photos/useDatasetGenerations";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledIconButton } from "@/components/ui/StyledIconButton";
 import { StyledTooltip } from "@/components/ui/StyledTooltip";
@@ -26,25 +27,50 @@ import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
 import { copyText } from "@/utils/clipboard/copyText";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 
+/** Что показываем: у готового фото — всё; у запуска (фото ещё нет) — без seed и полного промпта */
+interface Shown {
+    prompt: string;
+    fullPrompt: string | null;
+    negativePrompt: string | null;
+    modelId: string;
+    seed: number | null;
+    /** null — у «Дополнить» до готового фото: размер как у первого фото-образца */
+    width: number | null;
+    height: number | null;
+    referenceIds: string[];
+    config: DatasetImageGenerationDto["config"];
+    loras: GenerationLoraDto[];
+}
+
 /**
  * Как сделано фото (просмотр фото): промпт с копированием (и полный — как ушёл в модель),
- * негатив, LoRA с силой, модель и версия весов, размер, seed и все настройки запуска
+ * негатив, LoRA с силой, модель и версия весов, размер, seed и все настройки запуска.
+ * С launch — то же для запуска, у которого фото ещё нет (ⓘ в шторке генераций)
  */
 export function GenerationDetails({
-    generation: g,
+    generation,
+    launch,
     source,
     images,
     onOpenImage,
 }: {
-    generation: DatasetImageGenerationDto;
     source: DatasetImageDto["source"];
     /** Фото набора — миниатюры референсов «Дополнить» */
     images: DatasetImageDto[];
     onOpenImage: (id: string) => void;
-}) {
+} & (
+    | { generation: DatasetImageGenerationDto; launch?: never }
+    | { launch: GenerationLaunch; generation?: never }
+)) {
     const t = useTranslations();
     const { data } = useAvailableAiModels();
+    const g: Shown = launch
+        ? { ...launch, fullPrompt: null, seed: null }
+        : generation!;
     const model = data?.models.find((m) => m.id === g.modelId);
+    // Полный промпт — только у готового фото (у запуска его собирает сервер)
+    const showFullPrompt =
+        g.fullPrompt !== null && g.fullPrompt.trim() !== g.prompt.trim();
     const augmented = source === "AUGMENTED";
     const [full, setFull] = useState(false);
     const weights =
@@ -69,11 +95,25 @@ export function GenerationDetails({
             : []),
         [
             t("pages.admin.personas.photos.generate.info.size"),
-            `${g.width}×${g.height}`,
+            g.width && g.height
+                ? `${g.width}×${g.height}`
+                : t(
+                      "pages.admin.personas.photos.generate.info.sizeByReference",
+                  ),
         ],
         [
             t("pages.admin.personas.photos.generate.info.seed"),
-            <CopyValue key="seed" value={String(g.seed)} />,
+            g.seed !== null ? (
+                <CopyValue key="seed" value={String(g.seed)} />
+            ) : (
+                <Box
+                    key="seed"
+                    component="span"
+                    sx={{ color: "text.secondary", fontWeight: 400 }}
+                >
+                    {t("pages.admin.personas.photos.generate.info.seedLater")}
+                </Box>
+            ),
         ],
         ...AI_MODEL_SETTING_KEYS.filter(
             (k) => k !== "weights" && g.config[k] !== undefined,
@@ -113,9 +153,11 @@ export function GenerationDetails({
                 )}
                 <StyledTypography variant="subtitle2" fontWeight={700}>
                     {t(
-                        augmented
-                            ? "pages.admin.personas.photos.augment.augmented"
-                            : "pages.admin.personas.photos.generate.generated",
+                        launch
+                            ? "pages.admin.personas.photos.generate.info.launchTitle"
+                            : augmented
+                              ? "pages.admin.personas.photos.augment.augmented"
+                              : "pages.admin.personas.photos.generate.generated",
                     )}
                 </StyledTypography>
             </Box>
@@ -133,7 +175,7 @@ export function GenerationDetails({
                 label={t("pages.admin.personas.photos.generate.promptLabel")}
                 text={g.prompt}
             />
-            {g.fullPrompt.trim() !== g.prompt.trim() && (
+            {showFullPrompt && (
                 <Box display="flex" flexDirection="column" gap={0.5}>
                     <Box>
                         <StyledButton
@@ -155,7 +197,7 @@ export function GenerationDetails({
                             label={t(
                                 "pages.admin.personas.photos.generate.info.fullPromptHint",
                             )}
-                            text={g.fullPrompt}
+                            text={g.fullPrompt ?? ""}
                             muted
                         />
                     </Collapse>

@@ -7,11 +7,12 @@ import { $apiAdminClient } from "@/utils/api/admin/fetch.admin.client";
 
 const service = new DatasetService($apiAdminClient);
 
-/** Наборы персоны (для боковой панели) */
-export function useDatasets(personaId: string) {
+/** Наборы персоны (для боковой панели); enabled = false — не грузить (персоны ещё нет) */
+export function useDatasets(personaId: string, enabled = true) {
     return useQuery({
         queryKey: datasetKeys.list(personaId),
         queryFn: () => service.getAll(personaId).then((r) => r.data),
+        enabled: enabled && !!personaId,
     });
 }
 

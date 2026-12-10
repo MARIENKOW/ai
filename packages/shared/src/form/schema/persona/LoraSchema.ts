@@ -4,7 +4,6 @@ import { getMessageKey } from "../../../i18n";
 import { TRIGGER_WORD_PATTERN } from "../../../utils/triggerWord";
 import { AiModelConfigSchema } from "../aiModel/AiModelSchema";
 import {
-    DATASET_MAX_IMAGES,
     LORA_SAMPLE_PROMPTS_MAX,
     LORA_STRENGTH_MAX,
     LORA_STRENGTH_MIN,
@@ -71,8 +70,7 @@ export const TrainLoraTaskParamsSchema = z.object({
     datasetName: z.string(),
     images: z
         .array(z.object({ imageId: z.uuid(), caption: z.string() }))
-        .min(1)
-        .max(DATASET_MAX_IMAGES),
+        .min(1),
     config: AiModelConfigSchema,
     samplePrompts: SamplePrompts,
 });

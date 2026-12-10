@@ -20,7 +20,6 @@ import {
     APPEARANCE_AGE_MAX,
     DATASET_CAPTION_MAX_LENGTH,
     DATASET_UPLOAD_MAX_FILES,
-    DATASET_MAX_IMAGES,
     GENERATE_MAX_COUNT,
     DATASET_IMAGE_MIN_SIDE,
     DATASET_IMAGE_CONFIG,
@@ -111,9 +110,7 @@ export const ru = {
                 "Нет модели для описания фото — включите Florence-2 PromptGen в «Базовых моделях»",
         },
         dataset: {
-            reserveLocked: "Запас нельзя переименовать или удалить",
             sameDataset: "Фото уже в этом наборе",
-            full: `В наборе максимум ${DATASET_MAX_IMAGES} фото`,
             caption: {
                 max: `максимум ${DATASET_CAPTION_MAX_LENGTH} символов`,
             },
@@ -318,6 +315,19 @@ export const ru = {
                 },
             },
             personas: {
+                /** «Общая папка» над страницами персон: фото без персоны */
+                sharedPhotos: {
+                    title: "Общая папка",
+                    empty:
+                        "Пусто — перетащите сюда фото из набора, чтобы забрать их в другую персону",
+                    dragHere: "Перетащите сюда — фото станут общими",
+                    dropHere: "Отпустите — фото перенесутся в общую папку",
+                    expand: "Развернуть",
+                    collapse: "Свернуть",
+                    moved: "Перенесено в общую папку: {count}",
+                    openPhotosTab:
+                        "Чтобы перенести в набор, откройте вкладку «Фото» персоны",
+                },
                 name: "Персоны",
                 empty: "Персон пока нет",
                 emptyHint:
@@ -394,7 +404,6 @@ export const ru = {
                         started:
                             "Подписи запущены — появятся на фото по мере готовности",
                         describing: "Подписываю это фото…",
-                        cardTitle: "Подписи · {mode}",
                         trigger: {
                             busy: "Подписываю · {done} из {total}",
                             partial:
@@ -483,7 +492,8 @@ export const ru = {
                                 "ComfyUI пока не отвечает — попытки идут дальше",
                             probeOk: "ComfyUI ответил — продолжаю",
                             repeat: "Повторить",
-                            repeatHint: "Ещё {count} фото с тем же промптом",
+                            repeatHint:
+                                "Открыть генерацию с теми же настройками · {count} фото",
                             resuming: "Продолжаю после перезапуска сервера…",
                             retryMissing: "Доделать {count}",
                             resume: "Продолжить · {count}",
@@ -531,7 +541,7 @@ export const ru = {
                         negativeHint:
                             "Чего не должно быть на фото: blurry, extra fingers, watermark…",
                         promptHint:
-                            "Сцена, одежда, место, свет, ракурс — лучше по-английски. Внешность берётся из паспорта.",
+                            "Сцена, одежда, место, свет, ракурс — лучше по-английски.",
                         count: "Сколько фото",
                         custom: "Своё",
                         size: "Размер",
@@ -541,10 +551,6 @@ export const ru = {
                             landscape: "Пейзаж",
                         },
                         target: "Куда положить",
-                        passport: "Добавить паспорт внешности",
-                        passportHint: "К промпту добавится: {prompt}",
-                        passportEmpty:
-                            "Паспорт не заполнен — заполните его на вкладке «Обзор», чтобы внешность была стабильнее",
                         model: "Модель",
                         noModels:
                             "Нет включённой модели для фото по тексту на этом железе",
@@ -562,8 +568,7 @@ export const ru = {
                             size: "Размер",
                             seed: "Seed",
                             fullPrompt: "Полный промпт",
-                            fullPromptHint:
-                                "Как ушёл в модель (с внешностью персоны)",
+                            fullPromptHint: "Как ушёл в модель",
                             loras: "LoRA",
                             noLoras: "Без LoRA",
                             loraModel: "загруженная",
@@ -572,20 +577,38 @@ export const ru = {
                             settings: "Настройки",
                             copy: "Скопировать",
                             copied: "Скопировано",
+                            launchTitle: "Настройки запуска",
+                            sizeByReference: "как у первого фото-образца",
+                            seedLater:
+                                "у каждого фото свой — виден в готовом фото",
                         },
                         promptLabel: "Промпт",
                         details: "{model} · {width}×{height} · seed {seed}",
                     },
-                    reserve: {
-                        name: "Запас",
-                        hint: "Фото «на потом»: не участвуют в обучении. Перетащите сюда лишние фото из набора или отсюда — в нужный набор.",
-                        emptyTitle: "Запас пуст",
-                        emptyHint:
-                            "Перетащите сюда фото из набора — они не потеряются и не попадут в обучение.",
+                    repeat: {
+                        modelMissing:
+                            "Модели «{model}» нет или она не подключена — выбрана «{chosen}»",
+                        modelMissingNone:
+                            "Модели «{model}» нет или она не подключена, а другой подходящей тоже нет",
+                        loraGone:
+                            "LoRA «{lora}» больше нет или она не подходит к «{model}» — убрана",
+                        loraNoFile: "LoRA «{lora}»: файла нет в ComfyUI — убрана",
+                        loraNoCheckpoint:
+                            "LoRA «{lora}»: нет готовых чекпоинтов — убрана",
+                        referencesGone:
+                            "Фото-образцов больше нет в этом наборе — будет обычная генерация по тексту",
+                        referencesMissing:
+                            "Фото-образцов, которых больше нет в наборе: {count} — дополню по остальным",
+                        setting: {
+                            locked: "«{setting}»: закрыто суперадмином — будет {used} вместо {value}",
+                            invalid:
+                                "«{setting}»: {value} больше нельзя — будет {used}",
+                            missing:
+                                "Версии весов «{value}» нет или она не скачана — будет «{used}»",
+                        },
                     },
                     move: {
                         to: "Переместить в…",
-                        toReserve: "В запас",
                         dropHere: "Перенести сюда",
                         moved: "Перенесено фото: {count} → «{name}»",
                         dragging: "Фото: {count}",
@@ -647,6 +670,7 @@ export const ru = {
                         prev: "Предыдущее",
                         next: "Следующее",
                         close: "Закрыть",
+                        cancelPending: "Отменить это фото",
                     },
                     selection: {
                         selected: "Выбрано: {count}",

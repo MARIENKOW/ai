@@ -167,7 +167,19 @@ export class DatasetController {
         return this.service.uploadImages(actor, personaId, id, files);
     }
 
-    /** Перенести фото в другой набор этой персоны (или в «Запас») */
+    /** В свою общую папку (фото без персоны) */
+    @Post(`:id/${images.path}/${images.toShared.path}`)
+    moveToShared(
+        @CurrentActor() actor: AdminActor,
+        @Param("personaId", ParseUUIDPipe) personaId: string,
+        @Param("id", ParseUUIDPipe) id: string,
+        @Body(new ZodValidationPipe(DeleteDatasetImagesSchema))
+        body: DeleteDatasetImagesDtoOutput,
+    ): Promise<void> {
+        return this.service.moveToShared(actor, personaId, id, body.ids);
+    }
+
+    /** Перенести фото в другой набор этой персоны */
     @Post(`:id/${images.path}/${images.move.path}`)
     moveImages(
         @CurrentActor() actor: AdminActor,

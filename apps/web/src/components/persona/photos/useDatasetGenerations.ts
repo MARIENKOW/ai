@@ -1,9 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
-import { DatasetImageDto, TASK_TIMINGS, TaskDto } from "@myorg/shared/dto";
+import {
+    AiModelConfig,
+    DatasetImageDto,
+    DatasetImageGenerationDto,
+    GenerationLoraDto,
+    TASK_TIMINGS,
+    TaskDto,
+} from "@myorg/shared/dto";
 import { EngineWait, parseEngineWait } from "@/components/task/engineWait";
-import { DescribeMode, GenerateSize } from "@myorg/shared/form";
+import { DescribeMode, GENERATE_SIZES, GenerateSize } from "@myorg/shared/form";
 import {
     isActiveTask,
     usePersonaDescriptions,
@@ -44,6 +51,12 @@ export interface GenerationItem {
     /** Ошибка этого фото: ключ для человека и сырая ошибка (жучок) */
     error: ItemError | null;
 }
+
+/** Фото ещё не готово, но будет: заготовка в сетке и в просмотре */
+export const isPendingItem = (item: GenerationItem) =>
+    item.state === "queued" ||
+    item.state === "running" ||
+    item.state === "saving";
 
 /** Ошибка одного фото пакета (result.failed[номер]) */
 export interface ItemError {
@@ -87,27 +100,80 @@ export interface DatasetGeneration {
     retryCount: number;
     /** Сколько фото было в запуске — столько сделает «Повторить» */
     repeatCount: number;
-    prompt: string;
     /** «Дополнить»: сколько фото-референсов (0 — обычная генерация) */
     references: number;
+    /** Всё о запуске до готовых фото (ⓘ в шторке); у подписей — null */
+    launch: GenerationLaunch | null;
+}
+
+/** Настройки запуска генерации из её параметров: seed у каждого фото свой, полный промпт собирает сервер */
+export interface GenerationLaunch {
+    prompt: string;
+    negativePrompt: string | null;
+    modelId: string;
+    /** null — «Дополнить»: размер как у первого фото-образца */
+    width: number | null;
+    height: number | null;
+    /** Размер из окна генерации; у «Дополнить» — null */
     size: GenerateSize | null;
-    modelId: string | null;
-    /** «Подписать фото»: режим (подпись / промпт), иначе null */
-    describeMode: DescribeMode | null;
-    /** С какими LoRA запуск (название и сила); пусто — без LoRA */
-    loras: { name: string; strength: number }[];
+    referenceIds: string[];
+    config: AiModelConfig;
+    loras: GenerationLoraDto[];
+}
+
+/** «Повторить»: окно генерации откроется с настройками запуска и этим количеством */
+export interface GenerationRepeat {
+    launch: GenerationLaunch;
+    count: number;
+}
+
+/** «Повторить» из просмотра готового фото: его настройки, одно фото */
+export function repeatFromImage(
+    g: DatasetImageGenerationDto,
+): GenerationRepeat {
+    const augmented = g.referenceIds.length > 0;
+    // Размер окна генерации — по ширине и высоте фото (у «Дополнить» его нет)
+    const size = augmented
+        ? null
+        : ((Object.keys(GENERATE_SIZES) as GenerateSize[]).find(
+              (k) =>
+                  GENERATE_SIZES[k].width === g.width &&
+                  GENERATE_SIZES[k].height === g.height,
+          ) ?? null);
+    return {
+        launch: {
+            prompt: g.prompt,
+            negativePrompt: g.negativePrompt,
+            modelId: g.modelId,
+            width: augmented ? null : g.width,
+            height: augmented ? null : g.height,
+            size,
+            referenceIds: g.referenceIds,
+            config: g.config,
+            loras: g.loras,
+        },
+        count: 1,
+    };
 }
 
 interface GenerateParams {
     datasetId?: string;
     count?: number;
     prompt?: string;
+    negativePrompt?: string;
+    config?: AiModelConfig;
     size?: GenerateSize;
     modelId?: string;
     /** «Дополнить»: фото-референсы */
     referenceIds?: string[];
     /** Выбранные LoRA (снимок при запуске) */
-    loraFiles?: { name?: string; file?: string; strength?: number }[];
+    loraFiles?: {
+        kind?: GenerationLoraDto["kind"];
+        id?: string;
+        name?: string;
+        file?: string;
+        strength?: number;
+    }[];
 }
 
 interface GenerateResult {
@@ -270,12 +336,8 @@ function toCaptioning(
         resuming: active && task.stage === "tasks.stage.resuming",
         retryCount: active ? 0 : missed,
         repeatCount: ids.length,
-        prompt: "",
         references: 0,
-        size: null,
-        modelId: params.modelId ?? null,
-        describeMode: params.mode ?? "caption",
-        loras: [],
+        launch: null,
     };
 }
 
@@ -366,15 +428,34 @@ function toGeneration(
         resuming: active && task.stage === "tasks.stage.resuming",
         retryCount: active ? 0 : missed,
         repeatCount: count,
-        prompt: params.prompt ?? "",
-        // У «Дополнить» размер — как у фото-референса, не из params.size
-        size: references > 0 ? null : (params.size ?? null),
-        modelId: params.modelId ?? null,
         references,
-        describeMode: null,
+        launch: toLaunch(params, references),
+    };
+}
+
+function toLaunch(
+    params: GenerateParams,
+    references: number,
+): GenerationLaunch {
+    const size =
+        references === 0 && params.size ? GENERATE_SIZES[params.size] : null;
+    return {
+        prompt: params.prompt ?? "",
+        negativePrompt: params.negativePrompt || null,
+        modelId: params.modelId ?? "",
+        width: size?.width ?? null,
+        height: size?.height ?? null,
+        size: references === 0 ? (params.size ?? null) : null,
+        referenceIds: Array.isArray(params.referenceIds)
+            ? params.referenceIds
+            : [],
+        config: params.config ?? {},
         loras: Array.isArray(params.loraFiles)
             ? params.loraFiles.map((l) => ({
+                  kind: l.kind ?? "MODEL",
+                  id: l.id ?? l.file ?? "",
                   name: l.name ?? l.file ?? "",
+                  file: l.file ?? "",
                   strength: Number(l.strength) || 0,
               }))
             : [],

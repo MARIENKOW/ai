@@ -10,6 +10,7 @@ import { StyledDialog } from "@/components/ui/StyledDialog";
 import LoadingElement from "@/components/feedback/LoadingElement";
 import DatasetGenerateForm from "@/components/form/DatasetGenerateForm";
 import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
+import { GenerationRepeat } from "@/components/persona/photos/useDatasetGenerations";
 
 interface Props {
     personaId: string;
@@ -19,6 +20,8 @@ interface Props {
     initialPrompt?: string;
     /** «Дополнить»: выбранные фото-референсы (иначе — обычное «Сгенерировать») */
     references?: DatasetImageDto[];
+    /** «Повторить»: настройки прошлого запуска (фото-образцы — уже найденные, в references) */
+    repeat?: GenerationRepeat;
     onClose: () => void;
 }
 
@@ -29,6 +32,7 @@ export function DatasetGenerateDialog({
     dataset,
     initialPrompt,
     references,
+    repeat,
     onClose,
 }: Props) {
     const t = useTranslations();
@@ -60,6 +64,7 @@ export function DatasetGenerateDialog({
                         dataset={dataset}
                         initialPrompt={initialPrompt}
                         references={references}
+                        repeat={repeat}
                         onDone={onClose}
                         onCancel={onClose}
                     />

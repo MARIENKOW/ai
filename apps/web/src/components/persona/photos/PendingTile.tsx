@@ -35,6 +35,10 @@ interface Props {
     footer?: React.ReactNode;
     /** Движок не отвечает — жёлтая плитка «жду ComfyUI…» */
     waiting?: boolean;
+    /** Клик по плитке — открыть в просмотре (заглушка с прогрессом и настройками запуска) */
+    onOpen?: () => void;
+    /** Пропорции «ширина / высота» (в просмотре — как у будущего фото); по умолчанию квадрат */
+    aspectRatio?: number;
 }
 
 /**
@@ -50,6 +54,8 @@ export function PendingTile({
     removing,
     footer,
     waiting,
+    onOpen,
+    aspectRatio = 1,
 }: Props) {
     const t = useTranslations();
     const running = state === "running";
@@ -57,9 +63,18 @@ export function PendingTile({
 
     return (
         <Box
+            role={onOpen ? "button" : undefined}
+            tabIndex={onOpen ? 0 : undefined}
+            onClick={onOpen}
+            onKeyDown={(e) => {
+                // Только сама плитка: Enter на крестике его и нажимает
+                if (onOpen && e.key === "Enter" && e.target === e.currentTarget)
+                    onOpen();
+            }}
             sx={(theme) => ({
                 position: "relative",
-                aspectRatio: "1 / 1",
+                aspectRatio: String(aspectRatio),
+                cursor: onOpen ? "pointer" : "default",
                 borderRadius: 2,
                 overflow: "hidden",
                 border: "1px solid",
@@ -77,6 +92,11 @@ export function PendingTile({
                 placeItems: "center",
                 transition: "border-color 0.3s",
                 "&:hover .pending-remove": { opacity: 1 },
+                ...(onOpen && {
+                    "&:hover": {
+                        borderColor: alpha(theme.palette.primary.main, 0.6),
+                    },
+                }),
             })}
         >
             <Box
@@ -195,7 +215,11 @@ export function PendingTile({
                         aria-label={t(
                             "pages.admin.personas.photos.generate.tile.remove",
                         )}
-                        onClick={onRemove}
+                        onClick={(e) => {
+                            // Крестик не открывает шторку
+                            e.stopPropagation();
+                            onRemove();
+                        }}
                         disabled={removing}
                         sx={{
                             position: "absolute",

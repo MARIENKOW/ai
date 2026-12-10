@@ -24,6 +24,8 @@ model Admin {
   changePasswordCode      ChangePasswordCodeAdmin?
   resetPasswordToken      ResetPasswordTokenAdmin?
   personas      Persona[]
+  // «Общая папка» — фото без персоны (одна на админа)
+  sharedDatasets PersonaDataset[]
   tasks         Task[]
   aiModelParams AiModelAdminParam[]
 

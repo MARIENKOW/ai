@@ -29,7 +29,6 @@ import {
     addDatasetImages,
     bufferAsUpload,
 } from "@/modules/persona/dataset/dataset.storage";
-import { parseAppearance } from "@/modules/persona/persona.mapper";
 import {
     TaskCancelledError,
     TaskContext,
@@ -51,12 +50,10 @@ import {
 } from "@/modules/task/handlers/comfy.task";
 import { DatasetImageGenerationDto } from "@myorg/shared/dto";
 import {
-    DATASET_MAX_IMAGES,
     GENERATE_SIZES,
     GenerateDatasetImagesTaskParams,
     GenerateDatasetImagesTaskParamsSchema,
 } from "@myorg/shared/form";
-import { buildAppearancePrompt } from "@myorg/shared/utils";
 
 /** Что задача отдаёт в result (по ходу и в конце) — по нему фронт обновляет набор */
 export interface GenerateDatasetImagesResult {
@@ -245,7 +242,6 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
         for (let index = 0; index < total; index++) {
             if (signal.aborted) break;
             if (result.items[index] || ctx.isSkipped(index)) continue;
-            await this.assertRoom(params.datasetId);
 
             const stageParams = { current: index + 1, total };
             progress({
@@ -458,7 +454,7 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
     }
 
     /**
-     * Текст пользователя + паспорт внешности персоны (если отмечено и заполнен).
+     * Текст пользователя (набор должен быть ещё у этой персоны).
      * «Дополнить»: в начале — ссылка на фото-референсы в формате модели (<ref_image_0> / <image_1>),
      * в конце — просьба сохранить лицо, волосы и фигуру
      */
@@ -468,17 +464,12 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
     ): Promise<string> {
         const dataset = await this.prisma.personaDataset.findUnique({
             where: { id: params.datasetId },
-            select: { persona: { select: { id: true, appearance: true } } },
+            select: { personaId: true },
         });
-        if (!dataset || dataset.persona.id !== personaId) {
+        if (!dataset || dataset.personaId !== personaId) {
             throw new TaskError("tasks.error.datasetGone");
         }
-        const passport = params.usePassport
-            ? buildAppearancePrompt(parseAppearance(dataset.persona.appearance))
-            : "";
-        const text = [params.prompt.trim(), passport]
-            .filter(Boolean)
-            .join(", ");
+        const text = params.prompt.trim();
         const spec = workflowFor(model, "IMAGE_EDIT")?.references;
         const count = params.referenceIds?.length ?? 0;
         if (!spec || count === 0) return text;
@@ -521,17 +512,5 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
             }
         }
         return names;
-    }
-
-    /** Место в наборе — перед каждым фото (пока шла генерация, туда могли загрузить) */
-    private async assertRoom(datasetId: string): Promise<void> {
-        const count = await this.prisma.datasetImage.count({
-            where: { datasetId },
-        });
-        if (count >= DATASET_MAX_IMAGES) {
-            throw new TaskError("tasks.error.datasetFull", {
-                details: { datasetId, count, max: DATASET_MAX_IMAGES },
-            });
-        }
     }
 }

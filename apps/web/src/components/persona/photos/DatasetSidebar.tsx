@@ -4,16 +4,13 @@ import { Box } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import AddIcon from "@mui/icons-material/Add";
 import PhotoOutlinedIcon from "@mui/icons-material/PhotoOutlined";
-import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
-import { useDndContext, useDroppable } from "@dnd-kit/core";
+import { useDroppable } from "@dnd-kit/core";
 import { useTranslations } from "next-intl";
 import { PersonaDatasetDto } from "@myorg/shared/dto";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledButton } from "@/components/ui/StyledButton";
-import {
-    datasetDropId,
-    useDatasetName,
-} from "@/components/persona/photos/useDatasetName";
+import { datasetDropId } from "@/components/persona/photos/dropIds";
+import { usePhotoDrag } from "@/components/persona/shared/PhotoDndProvider";
 
 interface Props {
     datasets: PersonaDatasetDto[];
@@ -34,15 +31,14 @@ function DatasetItem({
     onSelect: () => void;
 }) {
     const t = useTranslations();
-    const nameOf = useDatasetName();
-    const reserve = dataset.kind === "RESERVE";
-    // В текущий набор переносить нельзя — он не цель
+    const drag = usePhotoDrag();
+    // Из общей папки — в любой набор; фото набора в свой же набор не переносим
+    const fromShared = drag?.from === "shared";
     const { setNodeRef, isOver } = useDroppable({
         id: datasetDropId(dataset.id),
-        disabled: active,
+        disabled: active && !fromShared,
     });
-    const { active: dragging } = useDndContext();
-    const canDrop = !!dragging && !active;
+    const canDrop = !!drag && (!active || fromShared);
 
     return (
         <Box
@@ -76,7 +72,7 @@ function DatasetItem({
             })}
         >
             <Box
-                sx={(theme) => ({
+                sx={{
                     width: 44,
                     height: 44,
                     borderRadius: 1.5,
@@ -84,15 +80,11 @@ function DatasetItem({
                     flexShrink: 0,
                     display: "grid",
                     placeItems: "center",
-                    bgcolor: reserve
-                        ? alpha(theme.palette.warning.main, 0.12)
-                        : "action.hover",
-                    color: reserve ? "warning.main" : "text.disabled",
-                })}
+                    bgcolor: "action.hover",
+                    color: "text.disabled",
+                }}
             >
-                {reserve ? (
-                    <Inventory2OutlinedIcon fontSize="small" />
-                ) : dataset.cover ? (
+                {dataset.cover ? (
                     <Box
                         component="img"
                         src={dataset.cover.url}
@@ -109,7 +101,7 @@ function DatasetItem({
             </Box>
             <Box minWidth={0}>
                 <StyledTypography variant="body2" fontWeight={700} noWrap>
-                    {nameOf(dataset)}
+                    {dataset.name}
                 </StyledTypography>
                 <StyledTypography
                     variant="caption"
@@ -127,7 +119,7 @@ function DatasetItem({
     );
 }
 
-/** Список наборов: колонка на компьютере, горизонтальная лента на телефоне; «Запас» — последним */
+/** Список наборов: колонка на компьютере, горизонтальная лента на телефоне */
 export function DatasetSidebar({
     datasets,
     selectedId,
@@ -136,8 +128,6 @@ export function DatasetSidebar({
     creating,
 }: Props) {
     const t = useTranslations();
-    const regular = datasets.filter((d) => d.kind !== "RESERVE");
-    const reserve = datasets.find((d) => d.kind === "RESERVE");
 
     return (
         <Box display="flex" flexDirection="column" gap={1}>
@@ -159,7 +149,7 @@ export function DatasetSidebar({
                     pb: { xs: 0.5, md: 0 },
                 }}
             >
-                {regular.map((d) => (
+                {datasets.map((d) => (
                     <DatasetItem
                         key={d.id}
                         dataset={d}
@@ -181,26 +171,6 @@ export function DatasetSidebar({
                 >
                     {t("pages.admin.personas.photos.newSet")}
                 </StyledButton>
-
-                {reserve && (
-                    <Box
-                        sx={{
-                            mt: { md: 1 },
-                            pt: { md: 1 },
-                            borderTop: { md: "1px solid" },
-                            borderColor: { md: "divider" },
-                            flexShrink: 0,
-                            display: "flex",
-                            flexDirection: "column",
-                        }}
-                    >
-                        <DatasetItem
-                            dataset={reserve}
-                            active={reserve.id === selectedId}
-                            onSelect={() => onSelect(reserve.id)}
-                        />
-                    </Box>
-                )}
             </Box>
         </Box>
     );

@@ -64,8 +64,8 @@ export interface DatasetImageDto {
     createdAt: string;
 }
 
-/** REGULAR — обычный набор; RESERVE — «Запас» персоны (не для обучения) */
-export type DatasetKind = "REGULAR" | "RESERVE";
+/** REGULAR — набор персоны; SHARED — «Общая папка» админа (фото без персоны) */
+export type DatasetKind = "REGULAR" | "SHARED";
 
 export interface PersonaDatasetDto {
     id: string;
@@ -81,5 +81,10 @@ export interface PersonaDatasetDto {
 }
 
 export interface PersonaDatasetDetailsDto extends PersonaDatasetDto {
+    images: DatasetImageDto[];
+}
+
+/** «Общая папка» админа: фото без персоны (буфер между персонами, временные) */
+export interface SharedPhotosDto {
     images: DatasetImageDto[];
 }

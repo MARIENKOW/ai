@@ -13,18 +13,11 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { AiModelDto } from "@myorg/shared/dto";
-import {
-    GENERATE_SIZES,
-    GenerateDatasetImagesDtoOutput,
-    GenerateDatasetImagesTaskParamsSchema,
-} from "@myorg/shared/form";
 import { AvailableLanguage, MessageKeyType } from "@myorg/shared/i18n";
 import { formatDuration, smartDate } from "@myorg/shared/utils";
 import { UploadTrigger } from "@/components/features/Uploader/UploadTrigger";
 import { StyledDrawer } from "@/components/ui/StyledDrawer";
 import { StyledPaper } from "@/components/ui/StyledPaper";
-import { StyledChip } from "@/components/ui/StyledChip";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledIconButton } from "@/components/ui/StyledIconButton";
@@ -39,9 +32,9 @@ import {
     DatasetBatchKind,
     DatasetGeneration,
     estimateLeftSec,
+    isPendingItem,
     lostProcess,
 } from "@/components/persona/photos/useDatasetGenerations";
-import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
 import {
     useCancelTask,
     useCheckTask,
@@ -52,10 +45,8 @@ import {
 } from "@/hooks/tanstack/useTasks";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useNow } from "@/hooks/useNow";
-import { useRepeatGeneration } from "@/hooks/tanstack/useDatasetMutations";
 import { snackbarInfo } from "@/utils/snackbar/snackbar.info";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
-import { TaskDto } from "@myorg/shared/dto";
 
 const DRAWER_WIDTH = 380;
 /** Шторку открывает ссылка из уведомления: …?generation=open / …?captioning=open */
@@ -98,21 +89,24 @@ export function DatasetGenerations({
     kind = "generate",
     generations,
     onOpenImage,
+    onOpenPending,
+    onRepeat,
 }: {
     /** generate — генерация и «Дополнить», caption — «Подписать фото» */
     kind?: DatasetBatchKind;
     generations: DatasetGeneration[];
     /** Открыть готовое фото в просмотре набора */
     onOpenImage: (imageId: string) => void;
+    /** Открыть ещё не готовое фото генерации в том же просмотре (заглушка с прогрессом) */
+    onOpenPending?: (taskId: string, index: number) => void;
+    /** «Повторить»: окно генерации с настройками этого запуска (запускают уже из окна) */
+    onRepeat?: (generation: DatasetGeneration) => void;
 }) {
     const t = useTranslations();
     const tb = t as unknown as LooseT;
     const locale = useLocale() as AvailableLanguage;
     const now = useNow();
     const [opened, setOpened] = useState(false);
-    const { data: models } = useAvailableAiModels([
-        kind === "caption" ? "CAPTION" : "TEXT_TO_IMAGE",
-    ]);
     const OPEN_PARAM = OPEN_PARAMS[kind];
     // «Подробнее» в уведомлении открывает шторку сразу: …/photos?set=<id>&generation=open
     const router = useRouter();
@@ -313,12 +307,25 @@ export function DatasetGenerations({
                         <GenerationCard
                             key={g.task.id}
                             generation={g}
-                            model={modelOf(models?.models, g.modelId)}
                             leftSec={estimateLeftSec(g, now)}
                             onOpenImage={(id) => {
                                 setOpen(false);
                                 onOpenImage(id);
                             }}
+                            onOpenPending={
+                                onOpenPending &&
+                                ((taskId, index) => {
+                                    setOpen(false);
+                                    onOpenPending(taskId, index);
+                                })
+                            }
+                            onRepeat={
+                                onRepeat &&
+                                (() => {
+                                    setOpen(false);
+                                    onRepeat(g);
+                                })
+                            }
                         />
                     ))}
                 </Box>
@@ -330,14 +337,16 @@ export function DatasetGenerations({
 /** Одна генерация в шторке: что генерируем, состояние, ошибка, действия, фото */
 function GenerationCard({
     generation: g,
-    model,
     leftSec,
     onOpenImage,
+    onOpenPending,
+    onRepeat,
 }: {
     generation: DatasetGeneration;
-    model?: AiModelDto;
     leftSec: number | null;
     onOpenImage: (imageId: string) => void;
+    onOpenPending?: (taskId: string, index: number) => void;
+    onRepeat?: () => void;
 }) {
     const t = useTranslations();
     const tb = t as unknown as LooseT;
@@ -347,7 +356,6 @@ function GenerationCard({
     const skip = useSkipTaskItem();
     const check = useCheckTask();
     const probe = useProbeTask();
-    const repeat = useRepeatGeneration();
     const { confirm, confirmDialog } = useConfirm();
     const { task } = g;
     const error = taskError(t, task);
@@ -384,13 +392,8 @@ function GenerationCard({
 
     // «Продолжить» ту же задачу: готовые остаются, делаются только несделанные
     const canResume = !g.active && task.canResume && g.retryCount > 0;
-    const repeatBody = repeatParams(task);
-    const canRepeat = !g.active && !!task.persona && !!repeatBody;
-
-    const handleRepeat = () => {
-        if (!task.persona || !repeatBody) return;
-        repeat.mutate({ personaId: task.persona.id, body: repeatBody });
-    };
+    // «Повторить» — окно генерации с настройками этого запуска (у подписей нет)
+    const canRepeat = !g.active && !!g.launch && !!onRepeat;
 
     const handleProbe = () =>
         probe.mutate(task.id, {
@@ -488,54 +491,6 @@ function GenerationCard({
                     bgcolor: alpha(theme.palette[tone].main, 0.05),
                 })}
             >
-                <StyledTypography
-                    variant="body2"
-                    fontWeight={600}
-                    sx={{
-                        display: "-webkit-box",
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                        wordBreak: "break-word",
-                    }}
-                    title={g.prompt}
-                >
-                    {g.kind === "caption"
-                        ? t(
-                              "pages.admin.personas.photos.captionRun.cardTitle",
-                              {
-                                  mode: t(
-                                      `pages.admin.personas.photos.describe.modes.${g.describeMode ?? "caption"}`,
-                                  ),
-                              },
-                          )
-                        : g.prompt}
-                </StyledTypography>
-                <StyledTypography variant="caption" color="text.secondary">
-                    {[
-                        g.references > 0 &&
-                            t("pages.admin.personas.photos.augment.byPhotos", {
-                                count: g.references,
-                            }),
-                        g.size &&
-                            `${t(`pages.admin.personas.photos.generate.sizes.${g.size}`)} ${GENERATE_SIZES[g.size].width}×${GENERATE_SIZES[g.size].height}`,
-                        model?.name ?? g.modelId,
-                    ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                </StyledTypography>
-                {g.loras.length > 0 && (
-                    <Box display="flex" gap={0.5} flexWrap="wrap">
-                        {g.loras.map((l) => (
-                            <StyledChip
-                                key={l.name}
-                                size="small"
-                                variant="outlined"
-                                label={`${l.name} · ${l.strength.toFixed(2)}`}
-                            />
-                        ))}
-                    </Box>
-                )}
                 <ClientDate
                     date={task.createdAt}
                     variant="caption"
@@ -800,8 +755,7 @@ function GenerationCard({
                                 size="small"
                                 variant={canResume ? "outlined" : "contained"}
                                 startIcon={<ReplayIcon />}
-                                onClick={handleRepeat}
-                                loading={repeat.isPending}
+                                onClick={onRepeat}
                             >
                                 {t(
                                     "pages.admin.personas.photos.generate.queue.repeat",
@@ -854,7 +808,9 @@ function GenerationCard({
                         onOpen={
                             item.image
                                 ? () => onOpenImage(item.image!.id)
-                                : undefined
+                                : onOpenPending && isPendingItem(item)
+                                  ? () => onOpenPending(item.taskId, item.index)
+                                  : undefined
                         }
                     />
                 ))}
@@ -862,20 +818,6 @@ function GenerationCard({
         </Box>
     );
 }
-
-/** Настройки прошлого запуска для «Повторить» (битые — null, кнопки нет) */
-function repeatParams(task: TaskDto):
-    | (GenerateDatasetImagesDtoOutput & {
-          datasetId: string;
-          referenceIds?: string[];
-      })
-    | null {
-    const parsed = GenerateDatasetImagesTaskParamsSchema.safeParse(task.params);
-    return parsed.success ? parsed.data : null;
-}
-
-const modelOf = (models: AiModelDto[] | undefined, id: string | null) =>
-    id ? models?.find((m) => m.id === id) : undefined;
 
 /** «≈ 6 мин» — округляем до 5 с, чтобы цифры не прыгали каждую секунду */
 const duration = (sec: number, locale: AvailableLanguage) =>

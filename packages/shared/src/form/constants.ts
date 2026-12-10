@@ -24,8 +24,6 @@ export const DATASET_UPLOAD_MAX_FILES = 20;
 export const LORA_MIN_IMAGES = 5;
 /** Проверочных промптов для тестовых фото (каждый — минуты на Mac на каждый шаг) */
 export const LORA_SAMPLE_PROMPTS_MAX = 4;
-/** Фото в одном наборе (для LoRA обычно 25–40) */
-export const DATASET_MAX_IMAGES = 200;
 /** Минимум по короткой стороне — меньше для обучения бесполезно */
 export const DATASET_IMAGE_MIN_SIDE = 512;
 /** Размер копии для обучения (по длинной стороне, без увеличения) */

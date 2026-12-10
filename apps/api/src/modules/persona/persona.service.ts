@@ -161,6 +161,36 @@ export class PersonaService {
             personas.map((p) => p.id),
             false,
         );
+        await this.deleteSharedOf(ownerId);
+    }
+
+    /** Общая папка админа (фото без персоны) — записи, потом файлы */
+    private async deleteSharedOf(ownerId: string): Promise<void> {
+        const bySharedFolder = {
+            dataset: { ownerId, kind: "SHARED" as const },
+        };
+        const rows = await this.prisma.datasetImage.findMany({
+            where: bySharedFolder,
+            select: { originalId: true, trainId: true },
+        });
+        const imageIds = rows.flatMap((r) =>
+            r.trainId ? [r.originalId, r.trainId] : [r.originalId],
+        );
+        const images = await this.prisma.image.findMany({
+            where: { id: { in: imageIds } },
+            select: { entityType: true, filename: true },
+        });
+
+        await this.prisma.$transaction([
+            // DatasetImage держит оригинал с onDelete: Restrict — удаляем его первым
+            this.prisma.datasetImage.deleteMany({ where: bySharedFolder }),
+            this.prisma.personaDataset.deleteMany({
+                where: { ownerId, kind: "SHARED" },
+            }),
+            this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
+        ]);
+
+        await this.image.removeFiles(images);
     }
 
     // ── Avatar ────────────────────────────────────────────────────────────────

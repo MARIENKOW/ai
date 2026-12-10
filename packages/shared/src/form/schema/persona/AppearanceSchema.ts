@@ -44,12 +44,15 @@ export type AppearanceOptionKey = keyof typeof APPEARANCE_OPTIONS;
 const emptyToUndefined = (v: unknown) =>
     v === "" || v === null ? undefined : v;
 
-/** Выбор из списка; «Не указано» (пустая строка) — поле не задано */
+/**
+ * Выбор из списка; «Не указано» — поле не задано. Список отдаёт null (FormSelect с emptyOption),
+ * старые данные — пустую строку: оба значат «убрать»
+ */
 const option = <K extends AppearanceOptionKey>(key: K) =>
     z
-        .union([z.enum(APPEARANCE_OPTIONS[key]), z.literal("")])
+        .union([z.enum(APPEARANCE_OPTIONS[key]), z.literal(""), z.null()])
         .optional()
-        .transform((v) => (v === "" ? undefined : v));
+        .transform((v) => (v === "" || v === null ? undefined : v));
 
 const text = z
     .string()

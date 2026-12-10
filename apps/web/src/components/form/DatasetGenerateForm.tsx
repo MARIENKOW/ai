@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useWatch } from "react-hook-form";
-import { Box, FormControlLabel, Switch } from "@mui/material";
+import { Box } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
@@ -18,7 +18,6 @@ import {
     LoraPick,
 } from "@myorg/shared/form";
 import { FULL_PATH_ROUTE } from "@myorg/shared/route";
-import { buildAppearancePrompt } from "@myorg/shared/utils";
 import { useRouter } from "@/i18n/navigation";
 import { useCurrentPersona } from "@/components/persona/PersonaContext";
 import { StyledButton } from "@/components/ui/StyledButton";
@@ -42,7 +41,12 @@ import {
     useMyAiModelParams,
 } from "@/hooks/tanstack/useAiModels";
 import { useTaskCache } from "@/hooks/tanstack/useTasks";
-import { ModelRunSettings } from "@/components/aiModels/ModelRunSettings";
+import {
+    ModelRunSettings,
+    SeedIssue,
+} from "@/components/aiModels/ModelRunSettings";
+import { formatSettingValue } from "@/components/aiModels/settingValue";
+import { GenerationRepeat } from "@/components/persona/photos/useDatasetGenerations";
 import { LoraPicker, lorasReady } from "@/components/aiModels/LoraPicker";
 import { useLoraOptions } from "@/hooks/tanstack/useLoras";
 import { RunSettingsChange } from "@/components/aiModels/AiModelParamsEditor";
@@ -67,12 +71,23 @@ interface Props {
      * Без размера и негатива: размер — как у первого фото
      */
     references?: DatasetImageDto[];
+    /**
+     * «Повторить»: окно заполнено настройками прошлого запуска. Чего уже нет (модель, LoRA,
+     * настройка, фото-образец) — подставляется то, что есть, и внизу — предупреждение
+     */
+    repeat?: GenerationRepeat;
     onDone: () => void;
     onCancel: () => void;
 }
 
+/** Предупреждение «Повторить»: чего из прошлого запуска уже нет (крестиком — убрать) */
+interface RepeatWarning {
+    id: string;
+    text: string;
+}
+
 /**
- * Окно «Сгенерировать»: промпт, сколько, паспорт, модель («Настроить», ⓘ — описание).
+ * Окно «Сгенерировать»: промпт, сколько, модель («Настроить», ⓘ — описание).
  * Фото — в набор, из которого открыли; размер — стандартный.
  * С references — «Дополнить»: те же поля, кроме негатива, плюс превью фото-референсов
  */
@@ -81,6 +96,7 @@ export default function DatasetGenerateForm({
     dataset,
     initialPrompt,
     references,
+    repeat,
     onDone,
     onCancel,
 }: Props) {
@@ -106,33 +122,82 @@ export default function DatasetGenerateForm({
     const form = useForm<Values>({
         resolver: zodResolver(GenerateDatasetImagesSchema) as never,
         defaultValues: {
-            prompt: initialPrompt ?? "",
-            negativePrompt: "",
-            // По умолчанию — одно фото и без паспорта внешности (и для генерации, и для «Дополнить»)
-            count: 1,
-            size: GENERATE_DEFAULT_SIZE,
-            usePassport: false,
+            prompt: repeat?.launch.prompt ?? initialPrompt ?? "",
+            negativePrompt: repeat?.launch.negativePrompt ?? "",
+            // По умолчанию — одно фото (и для генерации, и для «Дополнить»)
+            count: repeat?.count ?? 1,
+            size: repeat?.launch.size ?? GENERATE_DEFAULT_SIZE,
             datasetId: dataset.id,
             modelId: "",
         },
     });
 
-    // Модель по умолчанию для действия («фото по тексту» / «правка по фото»), если подключена; иначе первая
+    // «Повторить»: чего из прошлого запуска уже нет. Фото-образцы — сразу (окно открыли с найденными)
+    const [warnings, setWarnings] = useState<RepeatWarning[]>(() => {
+        const wanted = repeat?.launch.referenceIds.length ?? 0;
+        const found = references?.length ?? 0;
+        if (wanted === 0 || found === wanted) return [];
+        return [
+            {
+                id: "references",
+                text:
+                    found === 0
+                        ? t("pages.admin.personas.photos.repeat.referencesGone")
+                        : t(
+                              "pages.admin.personas.photos.repeat.referencesMissing",
+                              { count: wanted - found },
+                          ),
+            },
+        ];
+    });
+    const addWarnings = (list: RepeatWarning[]) =>
+        setWarnings((prev) => [
+            ...prev.filter((w) => !list.some((x) => x.id === w.id)),
+            ...list,
+        ]);
+
+    // Модель: при «Повторить» — та же, если подключена; иначе по умолчанию для действия
+    // («фото по тексту» / «правка по фото»), если подключена; иначе первая
     useEffect(() => {
         if (!available || form.getValues("modelId")) return;
         const preferred = available.defaults[capability];
-        const next = models.some((m) => m.id === preferred)
+        const fallback = models.some((m) => m.id === preferred)
             ? preferred!
             : (models[0]?.id ?? "");
+        const wanted = repeat?.launch.modelId;
+        const next =
+            wanted && models.some((m) => m.id === wanted) ? wanted : fallback;
         form.setValue("modelId", next);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [available]);
 
-    const [usePassport, modelId] = useWatch({
-        control: form.control,
-        name: ["usePassport", "modelId"],
-    });
+    const modelId = useWatch({ control: form.control, name: "modelId" });
     const selected = models.find((m) => m.id === modelId);
+    // «Повторить»: модели прошлого запуска нет или она не подключена — сказать, что выбрано вместо
+    // (один раз, когда модель выбрана; дальше пользователь меняет её сам)
+    const [modelChecked, setModelChecked] = useState(!repeat);
+    if (!modelChecked && available && (modelId || models.length === 0)) {
+        const wanted = repeat!.launch.modelId;
+        if (modelId !== wanted) {
+            const name = (id: string) =>
+                available.models.find((m) => m.id === id)?.name ?? id;
+            addWarnings([
+                {
+                    id: "model",
+                    text: modelId
+                        ? t("pages.admin.personas.photos.repeat.modelMissing", {
+                              model: name(wanted),
+                              chosen: name(modelId),
+                          })
+                        : t(
+                              "pages.admin.personas.photos.repeat.modelMissingNone",
+                              { model: name(wanted) },
+                          ),
+                },
+            ]);
+        }
+        setModelChecked(true);
+    }
     // «Настроить»: изменения на этот запуск (поверх моих значений) и ошибки по ним с сервера
     const [run, setRun] = useState<RunSettingsChange>({
         overrides: {},
@@ -155,12 +220,78 @@ export default function DatasetGenerateForm({
     const settings =
         Object.keys(run.overrides).length > 0 ? run.overrides : undefined;
     // LoRA: можно не выбирать, одну или несколько; список — под выбранную модель
-    const [loras, setLoras] = useState<LoraPick[]>([]);
+    const [loras, setLoras] = useState<LoraPick[]>(
+        () =>
+            repeat?.launch.loras.map(({ kind, id, strength }) => ({
+                kind,
+                id,
+                strength,
+            })) ?? [],
+    );
     const loraOptions = useLoraOptions(
         persona.id,
         selected?.id ?? null,
         capability,
     );
+    // «Повторить»: LoRA прошлого запуска сверяем со списком выбранной модели один раз —
+    // недоступные убираем с предупреждением
+    const [lorasChecked, setLorasChecked] = useState(
+        !repeat || repeat.launch.loras.length === 0,
+    );
+    if (!lorasChecked && selected && loraOptions.data) {
+        const byKey = new Map(
+            loraOptions.data.map((o) => [`${o.kind}:${o.id}`, o]),
+        );
+        const lost: RepeatWarning[] = [];
+        const kept = repeat!.launch.loras.filter((l) => {
+            const option = byKey.get(`${l.kind}:${l.id}`);
+            if (option?.available) return true;
+            lost.push({
+                id: `lora:${l.kind}:${l.id}`,
+                text: t(
+                    option?.reason === "noFile"
+                        ? "pages.admin.personas.photos.repeat.loraNoFile"
+                        : option?.reason === "noCheckpoint"
+                          ? "pages.admin.personas.photos.repeat.loraNoCheckpoint"
+                          : "pages.admin.personas.photos.repeat.loraGone",
+                    { lora: l.name, model: selected.name },
+                ),
+            });
+            return false;
+        });
+        setLoras(
+            kept.map(({ kind, id, strength }) => ({ kind, id, strength })),
+        );
+        if (lost.length) addWarnings(lost);
+        setLorasChecked(true);
+    }
+    // «Повторить»: настройки прошлого запуска — только той же модели и один раз
+    const [settingsSeeded, setSettingsSeeded] = useState(false);
+    const seed =
+        repeat && !settingsSeeded && selected?.id === repeat.launch.modelId
+            ? repeat.launch.config
+            : undefined;
+    const handleSeedIssues = (issues: SeedIssue[]) => {
+        setSettingsSeeded(true);
+        if (!selected || issues.length === 0) return;
+        const setting = (key: string) =>
+            t(`pages.admin.aiModels.settings.${key}.label` as never);
+        const value = (key: string, v: SeedIssue["value"]) =>
+            formatSettingValue(selected, key, v, t as never);
+        addWarnings(
+            issues.map((i) => ({
+                id: `setting:${i.key}`,
+                text: t(
+                    `pages.admin.personas.photos.repeat.setting.${i.reason}`,
+                    {
+                        setting: setting(i.key),
+                        value: value(i.key, i.value),
+                        used: value(i.key, i.used),
+                    },
+                ),
+            })),
+        );
+    };
     const lorasOk = lorasReady(loras, loraOptions.data);
     const myCfg =
         run.overrides.cfg ??
@@ -170,7 +301,6 @@ export default function DatasetGenerateForm({
         (myParams.data
             ? typeof myCfg === "number" && myCfg > 1
             : selected.supportsNegative);
-    const passport = buildAppearancePrompt(persona.appearance);
     const noModels = !modelsLoading && models.length === 0;
 
     const handleSubmit: CustomSubmitHandler<Values> = async (
@@ -183,7 +313,6 @@ export default function DatasetGenerateForm({
                 await augmentDatasetImages(personaId, dataset.id, {
                     prompt: values.prompt,
                     count: Number(values.count),
-                    usePassport: values.usePassport ?? false,
                     datasetId: dataset.id,
                     modelId: values.modelId || undefined,
                     referenceIds: references!.map((r) => r.id),
@@ -204,9 +333,8 @@ export default function DatasetGenerateForm({
                     ? values.negativePrompt || undefined
                     : undefined,
                 count: Number(values.count),
-                // Размер — стандартный (выбора в форме нет)
-                size: GENERATE_DEFAULT_SIZE,
-                usePassport: values.usePassport ?? false,
+                // Выбора размера в форме нет: стандартный, у «Повторить» — как был
+                size: values.size ?? GENERATE_DEFAULT_SIZE,
                 datasetId: dataset.id,
                 modelId: values.modelId || undefined,
                 settings,
@@ -271,55 +399,6 @@ export default function DatasetGenerateForm({
                                 )}
                             />
                         )}
-
-                        {/* Паспорт внешности */}
-                        <Box>
-                            <FieldControll<Values> name="usePassport">
-                                {({ field }) => (
-                                    <FormControlLabel
-                                        control={
-                                            <Switch
-                                                checked={field.value === true}
-                                                onChange={(e) =>
-                                                    field.onChange(
-                                                        e.target.checked,
-                                                    )
-                                                }
-                                            />
-                                        }
-                                        label={t(
-                                            "pages.admin.personas.photos.generate.passport",
-                                        )}
-                                    />
-                                )}
-                            </FieldControll>
-                            {(usePassport ?? false) && (
-                                <StyledTypography
-                                    variant="caption"
-                                    color={
-                                        passport
-                                            ? "text.secondary"
-                                            : "warning.main"
-                                    }
-                                    display="block"
-                                    sx={{
-                                        pl: 1,
-                                        fontFamily: passport
-                                            ? "monospace"
-                                            : undefined,
-                                    }}
-                                >
-                                    {passport
-                                        ? t(
-                                              "pages.admin.personas.photos.generate.passportHint",
-                                              { prompt: passport },
-                                          )
-                                        : t(
-                                              "pages.admin.personas.photos.generate.passportEmpty",
-                                          )}
-                                </StyledTypography>
-                            )}
-                        </Box>
 
                         {/* Сколько: чипы и своё число */}
                         <FieldControll<Values> name="count">
@@ -462,6 +541,8 @@ export default function DatasetGenerateForm({
                                 capability={capability}
                                 errors={settingsErrors}
                                 onChange={setRun}
+                                seed={seed}
+                                onSeedIssues={handleSeedIssues}
                                 actions={<AiModelInfoButton model={selected} />}
                             />
                         )}
@@ -474,6 +555,21 @@ export default function DatasetGenerateForm({
                                 error={form.formState.errors.loras?.message}
                             />
                         )}
+
+                        {/* «Повторить»: чего из прошлого запуска уже нет — каждое можно закрыть */}
+                        {warnings.map((w) => (
+                            <StyledAlert
+                                key={w.id}
+                                severity="warning"
+                                onClose={() =>
+                                    setWarnings((prev) =>
+                                        prev.filter((x) => x.id !== w.id),
+                                    )
+                                }
+                            >
+                                {w.text}
+                            </StyledAlert>
+                        ))}
 
                         <FormAlert />
 
@@ -504,7 +600,10 @@ export default function DatasetGenerateForm({
                                     noModels ||
                                     modelsLoading ||
                                     run.invalid ||
-                                    !lorasOk
+                                    !lorasOk ||
+                                    // «Повторить»: пока подставляются прошлые настройки и LoRA
+                                    !!seed ||
+                                    !lorasChecked
                                 }
                                 loading={form.formState.isSubmitting}
                             >

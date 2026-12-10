@@ -55,7 +55,7 @@ export interface ParamsEditorSave {
 }
 
 /** Подходит ли значение под настройку (то же проверит сервер) */
-function isValid(def: AiModelSettingDto, value: unknown): boolean {
+export function isValid(def: AiModelSettingDto, value: unknown): boolean {
     switch (def.kind) {
         case "boolean":
             return typeof value === "boolean";
@@ -88,6 +88,7 @@ export function AiModelParamsEditor({
     capability,
     onRunChange,
     onView,
+    initialDraft,
 }: {
     model: AiModelDto;
     params: AiModelParamsDto;
@@ -104,10 +105,12 @@ export function AiModelParamsEditor({
      * (у каждой версии свои значения и границы)
      */
     onView?: (weightsId: string) => void;
+    /** mode «run»: стартовые изменения («Повторить» — настройки прошлого запуска) */
+    initialDraft?: AiModelConfig;
 }) {
     const run = mode === "run";
     const t = useTranslations();
-    const [draft, setDraft] = useState<Draft>({});
+    const [draft, setDraft] = useState<Draft>(initialDraft ?? {});
     const [locks, setLocks] = useState<LockDraft>({});
     // Текст числовых полей — пока вводят «1.» или пусто
     const [texts, setTexts] = useState<Partial<Record<string, string>>>({});

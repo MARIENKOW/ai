@@ -12,7 +12,6 @@ import {
     assertPersonaAccess,
     personaAccessWhere,
 } from "@/modules/persona/persona.access";
-import { DATASET_UPLOAD_FIELD } from "@/modules/persona/dataset/dataset.config";
 import { addDatasetImages } from "@/modules/persona/dataset/dataset.storage";
 import { AiModelsService } from "@/modules/ai-models/ai-models.service";
 import { getModel } from "@/modules/ai-models/registry";
@@ -35,15 +34,16 @@ import {
     DatasetImageDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
+    SharedPhotosDto,
     TaskDto,
 } from "@myorg/shared/dto";
 import {
     AugmentDatasetImagesDtoOutput,
     CreatePersonaDatasetDtoOutput,
     DescribeDatasetImagesDtoOutput,
-    DATASET_MAX_IMAGES,
     GenerateDatasetImagesDtoOutput,
     MoveDatasetImagesDtoOutput,
+    MoveSharedPhotosDtoOutput,
     UpdateDatasetImageDtoOutput,
     UpdatePersonaDatasetDtoOutput,
 } from "@myorg/shared/form";
@@ -70,12 +70,10 @@ export class DatasetService {
         personaId: string,
     ): Promise<PersonaDatasetDto[]> {
         await assertPersonaAccess(this.prisma, actor, personaId);
-        await this.ensureReserve(personaId);
         const datasets = await this.prisma.personaDataset.findMany({
             where: { personaId },
             include: datasetInclude,
-            // REGULAR раньше RESERVE (порядок enum) — «Запас» всегда последним
-            orderBy: [{ kind: "asc" }, { createdAt: "asc" }],
+            orderBy: { createdAt: "asc" },
         });
         return datasets.map(mapDataset);
     }
@@ -113,7 +111,7 @@ export class DatasetService {
         id: string,
         { name, note, updatedAt }: UpdatePersonaDatasetDtoOutput,
     ): Promise<PersonaDatasetDto> {
-        this.assertNotReserve(await this.find(actor, personaId, id));
+        await this.find(actor, personaId, id);
 
         // Защита от одновременной правки — как у персоны
         const { count } = await this.prisma.personaDataset.updateMany({
@@ -134,7 +132,7 @@ export class DatasetService {
         personaId: string,
         id: string,
     ): Promise<void> {
-        this.assertNotReserve(await this.find(actor, personaId, id));
+        await this.find(actor, personaId, id);
         await this.assertNotGenerating(id);
         const { images, imageIds } = await this.collectImages({
             datasetId: id,
@@ -167,17 +165,10 @@ export class DatasetService {
         id: string,
         body: GenerateDatasetImagesDtoOutput,
     ): Promise<TaskDto> {
-        const source = await this.find(actor, personaId, id);
+        await this.find(actor, personaId, id);
         const targetId = body.datasetId ?? id;
-        const target =
-            targetId === id
-                ? source
-                : await this.find(actor, personaId, targetId);
-        if (target._count.images + body.count > DATASET_MAX_IMAGES) {
-            throw new ValidationException<Record<string, unknown>>({
-                fields: { count: ["form.dataset.full"] },
-            });
-        }
+        // Набор назначения («Запас») — той же персоны, иначе 404
+        if (targetId !== id) await this.find(actor, personaId, targetId);
 
         const modelId = await this.pickModel("TEXT_TO_IMAGE", body.modelId);
         if (!modelId) {
@@ -225,7 +216,7 @@ export class DatasetService {
         id: string,
         body: AugmentDatasetImagesDtoOutput,
     ): Promise<TaskDto> {
-        const source = await this.find(actor, personaId, id);
+        await this.find(actor, personaId, id);
         // Референсы — фото этой персоны (обычно из этого набора; «Повторить» может прийти из «Запаса»)
         const found = await this.prisma.datasetImage.count({
             where: {
@@ -239,15 +230,8 @@ export class DatasetService {
             });
         }
         const targetId = body.datasetId ?? id;
-        const target =
-            targetId === id
-                ? source
-                : await this.find(actor, personaId, targetId);
-        if (target._count.images + body.count > DATASET_MAX_IMAGES) {
-            throw new ValidationException<Record<string, unknown>>({
-                fields: { count: ["form.dataset.full"] },
-            });
-        }
+        // Набор назначения («Запас») — той же персоны, иначе 404
+        if (targetId !== id) await this.find(actor, personaId, targetId);
 
         const modelId = await this.pickModel("IMAGE_EDIT", body.modelId);
         if (!modelId) {
@@ -411,13 +395,8 @@ export class DatasetService {
         id: string,
         files: Express.Multer.File[],
     ): Promise<DatasetImageDto[]> {
-        const dataset = await this.find(actor, personaId, id);
-        if (dataset._count.images + files.length > DATASET_MAX_IMAGES) {
-            throw new ValidationException<Record<string, unknown>>({
-                fields: { [DATASET_UPLOAD_FIELD]: ["form.dataset.full"] },
-            });
-        }
-
+        // Набор есть и он этой персоны, иначе 404
+        await this.find(actor, personaId, id);
         const created = await addDatasetImages(
             this.prisma,
             this.image,
@@ -546,7 +525,7 @@ export class DatasetService {
     }
 
     /**
-     * Перенос фото в другой набор этой же персоны (в том числе в «Запас» и обратно).
+     * Перенос фото в другой набор этой же персоны.
      * Файлы не трогаем — меняется только набор; фото встают в конец целевого набора.
      */
     async moveImages(
@@ -561,28 +540,98 @@ export class DatasetService {
                 fields: { toDatasetId: ["form.dataset.sameDataset"] },
             });
         }
-        const target = await this.find(actor, personaId, toDatasetId);
+        // Набор назначения есть и он этой персоны, иначе 404
+        await this.find(actor, personaId, toDatasetId);
         await this.assertNotGenerating(id);
         await this.assertNotGenerating(toDatasetId);
-        if (target._count.images + ids.length > DATASET_MAX_IMAGES) {
-            throw new ValidationException<Record<string, unknown>>({
-                fields: { toDatasetId: ["form.dataset.full"] },
-            });
-        }
+        await this.moveRows(id, ids, toDatasetId);
+    }
 
+    // ── Общая папка ───────────────────────────────────────────────────────────
+    // Фото без персоны: одна папка на админа (SUPERADMIN — тоже своя). Перенос туда и обратно —
+    // смена набора у записей, файлы не трогаем (как перенос между наборами)
+
+    async getShared(actor: AdminActor): Promise<SharedPhotosDto> {
+        const folder = await this.prisma.personaDataset.findFirst({
+            where: { ownerId: actor.admin.id, kind: "SHARED" },
+            select: { id: true },
+        });
+        if (!folder) return { images: [] };
+        const images = await this.prisma.datasetImage.findMany({
+            where: { datasetId: folder.id },
+            include: datasetImageInclude,
+            orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        });
+        return { images: images.map(mapDatasetImage) };
+    }
+
+    /** Из набора персоны — в свою общую папку */
+    async moveToShared(
+        actor: AdminActor,
+        personaId: string,
+        id: string,
+        ids: string[],
+    ): Promise<void> {
+        await this.find(actor, personaId, id);
+        await this.assertNotGenerating(id);
+        const folderId = await this.ensureShared(actor.admin.id);
+        await this.moveRows(id, ids, folderId);
+    }
+
+    /** Из своей общей папки — в набор персоны (любой своей; SUPERADMIN — любой) */
+    async moveFromShared(
+        actor: AdminActor,
+        { ids, personaId, toDatasetId }: MoveSharedPhotosDtoOutput,
+    ): Promise<void> {
+        await this.find(actor, personaId, toDatasetId);
+        await this.assertNotGenerating(toDatasetId);
+        const folderId = await this.sharedId(actor.admin.id);
+        if (!folderId) throw new NotFoundException();
+        await this.moveRows(folderId, ids, toDatasetId);
+    }
+
+    async deleteShared(actor: AdminActor, ids: string[]): Promise<void> {
+        const folderId = await this.sharedId(actor.admin.id);
+        if (!folderId) throw new NotFoundException();
+        const { images, imageIds, count } = await this.collectImages({
+            datasetId: folderId,
+            id: { in: ids },
+        });
+        if (count !== ids.length) throw new NotFoundException();
+
+        await this.prisma.$transaction([
+            this.prisma.datasetImage.deleteMany({
+                where: { datasetId: folderId, id: { in: ids } },
+            }),
+            this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
+        ]);
+
+        await this.image.removeFiles(images);
+    }
+
+    // ── Private ───────────────────────────────────────────────────────────────
+
+    /**
+     * Фото из одного набора — в конец другого (порядок — как в исходном).
+     * Все id должны быть в исходном наборе, иначе 404 и ничего не переносится
+     */
+    private async moveRows(
+        fromId: string,
+        ids: string[],
+        toId: string,
+    ): Promise<void> {
         await this.prisma.$transaction(async (tx) => {
             const found = await tx.datasetImage.count({
-                where: { datasetId: id, id: { in: ids } },
+                where: { datasetId: fromId, id: { in: ids } },
             });
             if (found !== ids.length) throw new NotFoundException();
 
             const last = await tx.datasetImage.aggregate({
-                where: { datasetId: toDatasetId },
+                where: { datasetId: toId },
                 _max: { position: true },
             });
             const start = (last._max.position ?? -1) + 1;
 
-            // Порядок переноса — как в исходном наборе
             const ordered = await tx.datasetImage.findMany({
                 where: { id: { in: ids } },
                 select: { id: true },
@@ -591,25 +640,30 @@ export class DatasetService {
             for (const [i, { id: imageId }] of ordered.entries()) {
                 await tx.datasetImage.update({
                     where: { id: imageId },
-                    data: { datasetId: toDatasetId, position: start + i },
+                    data: { datasetId: toId, position: start + i },
                 });
             }
         });
     }
 
-    // ── Private ───────────────────────────────────────────────────────────────
-
-    /** «Запас» персоны — создаётся при первом обращении к наборам */
-    private async ensureReserve(personaId: string): Promise<void> {
-        const reserve = await this.prisma.personaDataset.findFirst({
-            where: { personaId, kind: "RESERVE" },
+    private async sharedId(ownerId: string): Promise<string | null> {
+        const folder = await this.prisma.personaDataset.findFirst({
+            where: { ownerId, kind: "SHARED" },
             select: { id: true },
         });
-        if (reserve) return;
-        await this.prisma.personaDataset.create({
+        return folder?.id ?? null;
+    }
+
+    /** Общая папка админа — создаётся при первом переносе в неё (одна: уникальный ownerId + kind) */
+    private async ensureShared(ownerId: string): Promise<string> {
+        const folder = await this.prisma.personaDataset.upsert({
+            where: { ownerId_kind: { ownerId, kind: "SHARED" } },
+            update: {},
             // Имя показывает фронт из переводов; в БД — для читаемости
-            data: { personaId, kind: "RESERVE", name: "Reserve" },
+            create: { ownerId, kind: "SHARED", name: "Shared" },
+            select: { id: true },
         });
+        return folder.id;
     }
 
     /** Пока в набор идёт генерация, набор и его фото не трогаем (409) */
@@ -620,14 +674,6 @@ export class DatasetService {
         // Обучение LoRA ещё не забрало фото набора в AI-Toolkit
         if (await this.tasks.hasPendingTrainingForDataset(datasetId)) {
             throw new ConflictException("dataset.training");
-        }
-    }
-
-    private assertNotReserve(dataset: { kind: string }): void {
-        if (dataset.kind === "RESERVE") {
-            throw new ValidationException<Record<string, unknown>>({
-                fields: { name: ["form.dataset.reserveLocked"] },
-            });
         }
     }
 

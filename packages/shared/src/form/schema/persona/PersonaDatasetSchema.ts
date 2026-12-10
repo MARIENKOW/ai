@@ -2,7 +2,6 @@ import z from "zod";
 import { DatasetCaption, PersonaName, PersonaNote } from "../../fields";
 import {
     AUGMENT_MAX_REFERENCES,
-    DATASET_MAX_IMAGES,
     DESCRIBE_MODES,
     GENERATE_DEFAULT_SIZE,
     GENERATE_MAX_COUNT,
@@ -65,8 +64,6 @@ export const GenerateDatasetImagesSchema = z.object({
         .min(1, "form.generate.countRange")
         .max(GENERATE_MAX_COUNT, "form.generate.countRange"),
     size: z.enum(GENERATE_SIZE_KEYS).default(GENERATE_DEFAULT_SIZE),
-    /** Добавить к промпту паспорт внешности персоны (по умолчанию — нет) */
-    usePassport: z.boolean().default(false),
     /** Куда класть: текущий набор (по умолчанию) или «Запас» */
     datasetId: z.uuid().optional(),
     /** Пусто — модель «по умолчанию» для фото по тексту */
@@ -150,7 +147,6 @@ export type GenerateDatasetImagesTaskParams = z.infer<
 const DatasetImageIds = z
     .array(z.uuid())
     .min(1)
-    .max(DATASET_MAX_IMAGES)
     .refine((ids) => new Set(ids).size === ids.length);
 
 /** Новый порядок: все id фото набора в нужной последовательности */
@@ -170,7 +166,7 @@ export type DeleteDatasetImagesDtoOutput = z.infer<
     typeof DeleteDatasetImagesSchema
 >;
 
-/** Перенос фото в другой набор той же персоны (или в «Запас») */
+/** Перенос фото в другой набор той же персоны */
 export const MoveDatasetImagesSchema = z.object({
     ids: DatasetImageIds,
     toDatasetId: z.uuid(),
@@ -179,6 +175,15 @@ export const MoveDatasetImagesSchema = z.object({
 export type MoveDatasetImagesDtoOutput = z.infer<
     typeof MoveDatasetImagesSchema
 >;
+
+/** Из общей папки — в набор персоны (любой своей; SUPERADMIN — любой) */
+export const MoveSharedPhotosSchema = z.object({
+    ids: DatasetImageIds,
+    personaId: z.uuid(),
+    toDatasetId: z.uuid(),
+});
+
+export type MoveSharedPhotosDtoOutput = z.infer<typeof MoveSharedPhotosSchema>;
 
 /**
  * «Описать фото» (одно — в просмотре, или пачкой — «Подписать фото»):

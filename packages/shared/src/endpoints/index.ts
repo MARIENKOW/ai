@@ -182,6 +182,11 @@ export const ENDPOINT = {
         /** :id/versions/:versionId/main — сделать версию основной */
         versionMain: { path: "main" },
     },
+    /** «Общая папка» админа: фото без персоны; …/move — в набор персоны */
+    sharedPhotos: {
+        path: "shared-photos",
+        move: { path: "move" },
+    },
     personas: {
         path: "personas",
         avatar: {
@@ -198,6 +203,8 @@ export const ENDPOINT = {
                 path: "images",
                 order: { path: "order" },
                 move: { path: "move" },
+                /** …/images/to-shared — в общую папку админа */
+                toShared: { path: "to-shared" },
             },
         },
         /** …/loras — LoRA персоны (создать = сразу обучать) */

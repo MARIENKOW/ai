@@ -75,6 +75,11 @@ export default class DatasetService {
         id: string,
         ids: string[],
     ) => FetchCustomReturn<void>;
+    moveToShared: (
+        personaId: string,
+        id: string,
+        ids: string[],
+    ) => FetchCustomReturn<void>;
     moveImages: (
         personaId: string,
         id: string,
@@ -155,6 +160,16 @@ export default class DatasetService {
                 body: JSON.stringify({ ids }),
                 headers: JSON_HEADERS,
             });
+
+        this.moveToShared = (personaId, id, ids) =>
+            api<void>(
+                `${base(personaId)}/${id}/${images.path}/${images.toShared.path}`,
+                {
+                    method: "POST",
+                    body: JSON.stringify({ ids }),
+                    headers: JSON_HEADERS,
+                },
+            );
 
         this.moveImages = (personaId, id, ids, toDatasetId) =>
             api<void>(

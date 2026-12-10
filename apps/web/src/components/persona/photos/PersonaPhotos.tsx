@@ -4,21 +4,8 @@ import { useCallback, useState } from "react";
 import { Box, Grid } from "@mui/material";
 import CollectionsOutlinedIcon from "@mui/icons-material/CollectionsOutlined";
 import AddIcon from "@mui/icons-material/Add";
-import {
-    closestCenter,
-    CollisionDetection,
-    DndContext,
-    DragEndEvent,
-    DragOverlay,
-    DragStartEvent,
-    KeyboardSensor,
-    MouseSensor,
-    pointerWithin,
-    TouchSensor,
-    useSensor,
-    useSensors,
-} from "@dnd-kit/core";
-import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { DragEndEvent } from "@dnd-kit/core";
+import { arrayMove } from "@dnd-kit/sortable";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
@@ -32,13 +19,18 @@ import { DatasetPanel } from "@/components/persona/photos/DatasetPanel";
 import { DatasetTips } from "@/components/persona/photos/DatasetTips";
 import {
     parseDatasetDropId,
-    useDatasetName,
-} from "@/components/persona/photos/useDatasetName";
+    PhotoDragData,
+    SHARED_DROP_ID,
+} from "@/components/persona/photos/dropIds";
+import { usePhotoDropHandler } from "@/components/persona/shared/PhotoDndProvider";
+import { useMoveFromShared } from "@/hooks/tanstack/useSharedPhotos";
+import { usePhotoSort } from "@/components/persona/photos/photoSort";
 import { usePrompt } from "@/hooks/usePrompt";
 import { useDataset, useDatasets } from "@/hooks/tanstack/useDatasets";
 import {
     useCreateDataset,
     useMoveDatasetImages,
+    useMoveToShared,
     useReorderImages,
 } from "@/hooks/tanstack/useDatasetMutations";
 
@@ -46,29 +38,13 @@ const SET_PARAM = "set";
 const EMPTY = new Set<string>();
 
 /**
- * Если под пальцем/курсором набор в боковой панели — цель он (перенос),
- * иначе ближайшая плитка сетки (порядок).
- */
-const collision: CollisionDetection = (args) => {
-    const pointer = pointerWithin(args);
-    const dataset = pointer.find((c) => parseDatasetDropId(c.id));
-    if (dataset) return [dataset];
-    return closestCenter({
-        ...args,
-        droppableContainers: args.droppableContainers.filter(
-            (c) => !parseDatasetDropId(c.id),
-        ),
-    });
-};
-
-/**
  * Вкладка «Фото»: наборы слева, выбранный набор справа. Выбор набора — в URL (?set=…).
- * Перетаскивание — здесь: внутри сетки меняет порядок, на набор в боковой панели — переносит
- * фото (все выбранные, если тащим одно из выбранных).
+ * Броски фото (контекст перетаскивания — PhotoDndProvider на всех страницах персон):
+ * внутри сетки — порядок; на набор в боковой панели — перенос (все выбранные, если тащим одно
+ * из выбранных); на «Общую папку» — туда; из общей папки — на набор или в сетку открытого набора.
  */
 export function PersonaPhotos() {
     const t = useTranslations();
-    const nameOf = useDatasetName();
     const persona = useCurrentPersona();
     const router = useRouter();
     const pathname = usePathname();
@@ -78,18 +54,17 @@ export function PersonaPhotos() {
     const create = useCreateDataset(persona.id);
 
     const requested = searchParams.get(SET_PARAM);
-    const regular = datasets?.filter((d) => d.kind !== "RESERVE") ?? [];
     const selected =
-        datasets?.find((d) => d.id === requested) ??
-        regular[0] ??
-        datasets?.[0] ??
-        null;
+        datasets?.find((d) => d.id === requested) ?? datasets?.[0] ?? null;
     const selectedId = selected?.id ?? null;
 
     const { data: details } = useDataset(persona.id, selectedId);
     const images = details?.images ?? [];
     const reorder = useReorderImages(persona.id, selectedId ?? "");
     const move = useMoveDatasetImages(persona.id, selectedId ?? "");
+    const toShared = useMoveToShared(persona.id, selectedId ?? "");
+    const fromShared = useMoveFromShared();
+    const sort = usePhotoSort();
 
     // Выбор фото привязан к набору: сменили набор — выбор пустой
     const [selection, setSelection] = useState<{
@@ -119,49 +94,48 @@ export function PersonaPhotos() {
         [selectedId],
     );
 
-    const [dragId, setDragId] = useState<string | null>(null);
-    const sensors = useSensors(
-        // Мышь — после сдвига на 6px (обычный клик открывает фото)
-        useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-        // Палец — после удержания 250ms, иначе мешало бы прокрутке
-        useSensor(TouchSensor, {
-            activationConstraint: { delay: 250, tolerance: 6 },
-        }),
-        useSensor(KeyboardSensor, {
-            coordinateGetter: sortableKeyboardCoordinates,
-        }),
-    );
-
-    const draggedIds = (activeId: string) =>
-        selectedIds.has(activeId) ? [...selectedIds] : [activeId];
-
-    const handleDragStart = ({ active }: DragStartEvent) =>
-        setDragId(String(active.id));
-
-    const handleDragEnd = ({ active, over }: DragEndEvent) => {
-        setDragId(null);
-        if (!over || !selectedId) return;
-        const activeId = String(active.id);
-
-        // Бросили на набор — перенос
+    const handleDrop = ({ active, over }: DragEndEvent) => {
+        const drag = active.data.current as PhotoDragData | undefined;
+        if (!over || !drag || !selectedId) return;
         const targetId = parseDatasetDropId(over.id);
+        const target = targetId
+            ? datasets?.find((d) => d.id === targetId)
+            : undefined;
+
+        // Из общей папки: на набор в панели или на область открытого набора
+        if (drag.from === "shared") {
+            if (target) fromShared.mutate({ ids: drag.ids, to: target });
+            return;
+        }
+
+        // В общую папку
+        if (over.id === SHARED_DROP_ID) {
+            toShared.mutate(drag.ids, { onSuccess: clearSelection });
+            return;
+        }
+
+        // Бросили на другой набор — перенос
         if (targetId) {
-            const to = datasets?.find((d) => d.id === targetId);
-            if (!to || to.id === selectedId) return;
+            if (!target || target.id === selectedId) return;
             move.mutate(
-                { ids: draggedIds(activeId), to, toName: nameOf(to) },
+                { ids: drag.ids, to: target, toName: target.name },
                 { onSuccess: clearSelection },
             );
             return;
         }
 
-        // Внутри сетки — порядок
+        // Внутри сетки — порядок. «Сначала новые» показывает набор наоборот:
+        // двигаем в показанном порядке и сохраняем развёрнутым обратно
+        const activeId = String(active.id);
         if (activeId === over.id) return;
-        const from = images.findIndex((i) => i.id === activeId);
-        const toIndex = images.findIndex((i) => i.id === over.id);
+        const shown = sort === "newest" ? [...images].reverse() : images;
+        const from = shown.findIndex((i) => i.id === activeId);
+        const toIndex = shown.findIndex((i) => i.id === over.id);
         if (from < 0 || toIndex < 0) return;
-        reorder.mutate(arrayMove(images, from, toIndex));
+        const moved = arrayMove(shown, from, toIndex);
+        reorder.mutate(sort === "newest" ? moved.reverse() : moved);
     };
+    usePhotoDropHandler(handleDrop);
 
     const select = (id: string | null) => {
         const params = new URLSearchParams(searchParams.toString());
@@ -188,10 +162,8 @@ export function PersonaPhotos() {
     }
     if (!datasets) return <LoadingElement />;
 
-    // Обычных наборов нет — сразу предлагаем создать первый (без вопроса об имени).
-    // «Запас» при этом уже есть — показываем ссылку на него, если в нём что-то лежит
-    if (regular.length === 0 && selected?.kind !== "RESERVE") {
-        const reserve = datasets.find((d) => d.kind === "RESERVE");
+    // Наборов нет — сразу предлагаем создать первый (без вопроса об имени)
+    if (datasets.length === 0) {
         return (
             <Box
                 flex={1}
@@ -230,14 +202,6 @@ export function PersonaPhotos() {
                     >
                         {t("pages.admin.personas.photos.noSets.create")}
                     </StyledButton>
-                    {reserve && reserve.imageCount > 0 && (
-                        <StyledButton
-                            variant="outlined"
-                            onClick={() => select(reserve.id)}
-                        >
-                            {`${nameOf(reserve)} · ${reserve.imageCount}`}
-                        </StyledButton>
-                    )}
                 </Box>
                 <Box width="100%" maxWidth={520} mt={2} textAlign="left">
                     <DatasetTips defaultOpen />
@@ -246,17 +210,8 @@ export function PersonaPhotos() {
         );
     }
 
-    const dragged = dragId ? images.find((i) => i.id === dragId) : undefined;
-    const dragCount = dragId ? draggedIds(dragId).length : 0;
-
     return (
-        <DndContext
-            sensors={sensors}
-            collisionDetection={collision}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={() => setDragId(null)}
-        >
+        <>
             {promptDialog}
             <Grid container spacing={2} columns={{ xs: 1, md: 12 }}>
                 <Grid size={{ xs: 1, md: 3, xl: 2 }}>
@@ -285,59 +240,6 @@ export function PersonaPhotos() {
                     )}
                 </Grid>
             </Grid>
-
-            {/* То, что «в руке» при перетаскивании: фото + счётчик, если тащим несколько */}
-            <DragOverlay dropAnimation={null}>
-                {dragged && (
-                    <Box
-                        sx={{
-                            position: "relative",
-                            width: 96,
-                            height: 96,
-                            borderRadius: 2,
-                            overflow: "visible",
-                            boxShadow: 8,
-                            cursor: "grabbing",
-                            transform: "rotate(-3deg)",
-                        }}
-                    >
-                        <Box
-                            component="img"
-                            src={(dragged.train ?? dragged.original).url}
-                            alt=""
-                            sx={{
-                                width: "100%",
-                                height: "100%",
-                                objectFit: "cover",
-                                borderRadius: 2,
-                                display: "block",
-                            }}
-                        />
-                        {dragCount > 1 && (
-                            <Box
-                                sx={{
-                                    position: "absolute",
-                                    top: -8,
-                                    right: -8,
-                                    minWidth: 26,
-                                    height: 26,
-                                    px: 0.75,
-                                    borderRadius: 13,
-                                    bgcolor: "primary.main",
-                                    color: "primary.contrastText",
-                                    display: "grid",
-                                    placeItems: "center",
-                                    typography: "caption",
-                                    fontWeight: 800,
-                                    boxShadow: 2,
-                                }}
-                            >
-                                {dragCount}
-                            </Box>
-                        )}
-                    </Box>
-                )}
-            </DragOverlay>
-        </DndContext>
+        </>
     );
 }

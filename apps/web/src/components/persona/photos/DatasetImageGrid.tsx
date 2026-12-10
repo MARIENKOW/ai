@@ -9,11 +9,14 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { DatasetImageDto } from "@myorg/shared/dto";
 import { DatasetImageTile } from "@/components/persona/photos/DatasetImageTile";
+import { PhotoDragData } from "@/components/persona/photos/dropIds";
 
 interface GridProps {
     images: DatasetImageDto[];
-    /** Плитки-заготовки (идёт генерация) — в конце сетки */
+    /** Плитки-заготовки (идёт генерация) — в конце сетки (pendingFirst — в начале) */
     pending?: React.ReactNode;
+    /** «Сначала новые»: заготовки — перед фото (готовое встаёт на их место) */
+    pendingFirst?: boolean;
     /** false — перетаскивать можно только на набор в панели, порядок не меняется (включён фильтр) */
     sortable?: boolean;
     selected: Set<string>;
@@ -26,6 +29,7 @@ interface GridProps {
 function SortableTile({
     image,
     index,
+    dragIds,
     selected,
     selectionMode,
     sortable,
@@ -35,6 +39,8 @@ function SortableTile({
 }: {
     image: DatasetImageDto;
     index: number;
+    /** Что переносим, если тащить эту плитку (выбранные — пачкой) */
+    dragIds: string[];
     describing: boolean;
     selected: boolean;
     selectionMode: boolean;
@@ -51,6 +57,11 @@ function SortableTile({
         isDragging,
     } = useSortable({
         id: image.id,
+        data: {
+            from: "dataset",
+            ids: dragIds,
+            image: image.train ?? image.original,
+        } satisfies PhotoDragData,
         // При фильтре плитки не принимают «бросок» — порядок частичного списка не трогаем
         disabled: { draggable: false, droppable: !sortable },
     });
@@ -84,6 +95,7 @@ function SortableTile({
 export function DatasetImageGrid({
     images,
     pending,
+    pendingFirst = false,
     sortable = true,
     selected,
     describingIds,
@@ -107,11 +119,15 @@ export function DatasetImageGrid({
                     },
                 }}
             >
+                {pendingFirst && pending}
                 {images.map((image, index) => (
                     <SortableTile
                         key={image.id}
                         image={image}
                         index={index}
+                        dragIds={
+                            selected.has(image.id) ? [...selected] : [image.id]
+                        }
                         selected={selected.has(image.id)}
                         selectionMode={selected.size > 0}
                         sortable={sortable}
@@ -120,7 +136,7 @@ export function DatasetImageGrid({
                         onOpen={onOpen}
                     />
                 ))}
-                {pending}
+                {!pendingFirst && pending}
             </Box>
         </SortableContext>
     );
