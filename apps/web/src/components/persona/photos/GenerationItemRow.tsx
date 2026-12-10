@@ -17,6 +17,9 @@ import {
     GenerationItem,
     GenerationItemState,
 } from "@/components/persona/photos/useDatasetGenerations";
+import { ErrorDataButton } from "@/components/common/ErrorDataDialog";
+import { itemErrorText } from "@/components/task/taskText";
+import { useAdminAuth } from "@/components/wrappers/auth/AdminAuthProvider";
 
 type Tone = "default" | "info" | "success" | "error" | "warning";
 
@@ -44,6 +47,11 @@ export function GenerationItemRow({
     const t = useTranslations();
     const percent = Math.round(item.progress * 100);
     const missedAsCancel = item.state === "missed" && cancelledTask;
+    // Сырая ошибка (стек сервера) — только SUPERADMIN, как у задач
+    const { admin } = useAdminAuth();
+    const errorText = item.error
+        ? itemErrorText(t as never, item.error.error)
+        : null;
 
     const cfg: Record<
         GenerationItemState,
@@ -85,6 +93,11 @@ export function GenerationItemRow({
             tone: "default",
             icon: <BlockIcon sx={{ fontSize: 14 }} />,
             label: t("pages.admin.personas.photos.generate.queue.skipped"),
+        },
+        failed: {
+            tone: "error",
+            icon: <ErrorIcon sx={{ fontSize: 14 }} />,
+            label: t("pages.admin.personas.photos.generate.tile.failed"),
         },
         missed: missedAsCancel
             ? {
@@ -196,7 +209,9 @@ export function GenerationItemRow({
                             : "determinate"
                     }
                     value={
-                        item.state === "done" || item.state === "missed"
+                        item.state === "done" ||
+                        item.state === "missed" ||
+                        item.state === "failed"
                             ? 100
                             : percent
                     }
@@ -214,6 +229,25 @@ export function GenerationItemRow({
                         },
                     }}
                 />
+                {/* Причина ошибки этого фото (остальные делались дальше) */}
+                {errorText && (
+                    <Box display="flex" alignItems="center" gap={0.5}>
+                        <StyledTypography
+                            variant="caption"
+                            color="error.main"
+                            lineHeight={1.3}
+                            flex={1}
+                            minWidth={0}
+                        >
+                            {errorText}
+                        </StyledTypography>
+                        {admin?.role === "SUPERADMIN" && (
+                            <ErrorDataButton
+                                errorData={item.error?.errorData ?? null}
+                            />
+                        )}
+                    </Box>
+                )}
             </Box>
 
             {onRemove &&

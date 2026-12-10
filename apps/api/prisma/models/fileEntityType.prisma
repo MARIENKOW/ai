@@ -6,4 +6,5 @@ enum FileEntityType {
     PERSONA_AVATAR
     DATASET_ORIGINAL
     DATASET_TRAIN
+    LORA_SAMPLE
 }

@@ -26,3 +26,6 @@ export const taskStage = (
 
 export const taskError = (t: T, task: Pick<TaskDto, "error">) =>
     task.error ? translateOrRaw(t, task.error) : null;
+
+/** Ошибка одного фото пакета (ключ tasks.error.* или текст) */
+export const itemErrorText = (t: T, error: string) => translateOrRaw(t, error);

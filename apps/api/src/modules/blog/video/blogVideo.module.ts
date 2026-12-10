@@ -8,7 +8,7 @@ import { BlogVideoValidationPipe } from "@/infrastructure/file/video/pipes/blogV
 
 @Module({
     imports: [PrismaModule, VideoModule],
-    providers: [BlogVideoService, HashService,BlogVideoValidationPipe],
+    providers: [BlogVideoService, HashService, BlogVideoValidationPipe],
     controllers: [BlogVideoController],
     exports: [BlogVideoService],
 })

@@ -15,6 +15,11 @@ export const florence2Workflow: ModelWorkflow = {
         image: { node: "1", input: "image" },
         task: { node: "3", input: "task" },
     },
+    settings: {
+        maxTokens: { node: "3", input: "max_new_tokens" },
+        numBeams: { node: "3", input: "num_beams" },
+        doSample: { node: "3", input: "do_sample" },
+    },
     describeTasks: {
         // Подробная подпись обычными фразами — для обучения LoRA
         caption: "detailed_caption",

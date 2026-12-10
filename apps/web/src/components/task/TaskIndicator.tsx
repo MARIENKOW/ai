@@ -5,12 +5,11 @@ import { Box, LinearProgress, Popover } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
 import { useTranslations } from "next-intl";
-import { FULL_PATH_ROUTE } from "@myorg/shared/route";
 import { Link } from "@/i18n/navigation";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledTypography } from "@/components/ui/StyledTypography";
-import { StyledDivider } from "@/components/ui/StyledDivider";
 import { taskStage, taskTypeName } from "@/components/task/taskText";
+import { taskHref } from "@/components/task/taskHref";
 import { useActiveTaskCount, useActiveTasks } from "@/hooks/tanstack/useTasks";
 
 const spin = keyframes`from { transform: rotate(0deg); } to { transform: rotate(360deg); }`;
@@ -59,71 +58,82 @@ export function TaskIndicator() {
                         {t("pages.admin.tasks.indicator.active", { count })}
                     </StyledTypography>
                     <Box display="flex" flexDirection="column" gap={1.25}>
-                        {(data?.data ?? []).slice(0, 5).map((task) => (
-                            <Box key={task.id}>
+                        {(data?.data ?? []).slice(0, 5).map((task) => {
+                            const href = taskHref(task, true);
+                            return (
                                 <Box
-                                    display="flex"
-                                    justifyContent="space-between"
-                                    gap={1}
+                                    key={task.id}
+                                    // Нажал — туда, где задача видна (набор с открытой шторкой)
+                                    {...(href && {
+                                        component: Link,
+                                        href,
+                                        onClick: () => setAnchor(null),
+                                    })}
+                                    sx={{
+                                        display: "block",
+                                        color: "inherit",
+                                        textDecoration: "none",
+                                        borderRadius: 1.5,
+                                        mx: -0.75,
+                                        px: 0.75,
+                                        py: 0.5,
+                                        ...(href && {
+                                            "&:hover": {
+                                                bgcolor: "action.hover",
+                                            },
+                                        }),
+                                    }}
                                 >
-                                    <StyledTypography
-                                        variant="body2"
-                                        fontWeight={600}
-                                        noWrap
+                                    <Box
+                                        display="flex"
+                                        justifyContent="space-between"
+                                        gap={1}
                                     >
-                                        {taskTypeName(t, task)}
-                                        {task.persona
-                                            ? ` · ${task.persona.name}`
-                                            : ""}
-                                    </StyledTypography>
-                                    {task.status === "RUNNING" && (
                                         <StyledTypography
-                                            variant="caption"
-                                            fontWeight={700}
+                                            variant="body2"
+                                            fontWeight={600}
+                                            noWrap
                                         >
-                                            {task.progress}%
+                                            {taskTypeName(t, task)}
+                                            {task.persona
+                                                ? ` · ${task.persona.name}`
+                                                : ""}
                                         </StyledTypography>
-                                    )}
+                                        {task.status === "RUNNING" && (
+                                            <StyledTypography
+                                                variant="caption"
+                                                fontWeight={700}
+                                            >
+                                                {task.progress}%
+                                            </StyledTypography>
+                                        )}
+                                    </Box>
+                                    <StyledTypography
+                                        variant="caption"
+                                        color="text.secondary"
+                                        noWrap
+                                        display="block"
+                                    >
+                                        {taskStage(t, task) ??
+                                            t(`tasks.status.${task.status}`)}
+                                    </StyledTypography>
+                                    <LinearProgress
+                                        variant={
+                                            task.status === "RUNNING"
+                                                ? "determinate"
+                                                : "indeterminate"
+                                        }
+                                        value={task.progress}
+                                        sx={{
+                                            height: 4,
+                                            borderRadius: 2,
+                                            mt: 0.5,
+                                        }}
+                                    />
                                 </Box>
-                                <StyledTypography
-                                    variant="caption"
-                                    color="text.secondary"
-                                    noWrap
-                                    display="block"
-                                >
-                                    {taskStage(t, task) ??
-                                        t(`tasks.status.${task.status}`)}
-                                </StyledTypography>
-                                <LinearProgress
-                                    variant={
-                                        task.status === "RUNNING"
-                                            ? "determinate"
-                                            : "indeterminate"
-                                    }
-                                    value={task.progress}
-                                    sx={{ height: 4, borderRadius: 2, mt: 0.5 }}
-                                />
-                            </Box>
-                        ))}
+                            );
+                        })}
                     </Box>
-                </Box>
-                <StyledDivider />
-                <Box
-                    component={Link}
-                    href={FULL_PATH_ROUTE.admin.tasks.path}
-                    onClick={() => setAnchor(null)}
-                    sx={{
-                        display: "block",
-                        textAlign: "center",
-                        py: 1,
-                        typography: "body2",
-                        fontWeight: 600,
-                        color: "primary.main",
-                        textDecoration: "none",
-                        "&:hover": { bgcolor: "action.hover" },
-                    }}
-                >
-                    {t("pages.admin.tasks.indicator.all")}
                 </Box>
             </Popover>
         </>

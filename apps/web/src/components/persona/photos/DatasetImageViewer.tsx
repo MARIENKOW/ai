@@ -2,17 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Box, Dialog, TextField, useMediaQuery, useTheme } from "@mui/material";
-import { alpha } from "@mui/material/styles";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import SubjectIcon from "@mui/icons-material/Subject";
-import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import { useTranslations } from "next-intl";
 import { DatasetImageCaptionMetaDto, DatasetImageDto } from "@myorg/shared/dto";
+import { AiModelConfigLine } from "@/components/aiModels/AiModelConfigLine";
 import { smartDate } from "@myorg/shared/utils";
 import { DATASET_CAPTION_MAX_LENGTH } from "@myorg/shared/form";
 import { StyledTypography } from "@/components/ui/StyledTypography";
@@ -22,6 +20,7 @@ import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import { StyledDivider } from "@/components/ui/StyledDivider";
 import { ClientDate } from "@/components/common/ClientDate";
 import { DescribePanel } from "@/components/persona/photos/DescribePanel";
+import { GenerationDetails } from "@/components/persona/photos/GenerationDetails";
 import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
@@ -172,7 +171,7 @@ export function DatasetImageViewer({
 
                     {/* Панель справа */}
                     <Box
-                        width={{ xs: "100%", md: 360 }}
+                        width={{ xs: "100%", md: 400 }}
                         flexShrink={0}
                         display="flex"
                         flexDirection="column"
@@ -236,110 +235,17 @@ export function DatasetImageViewer({
                         />
 
                         {image.generation && (
-                            <Box
-                                sx={(theme) => ({
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    gap: 0.5,
-                                    p: 1.25,
-                                    borderRadius: 2,
-                                    border: "1px solid",
-                                    borderColor: alpha(
-                                        theme.palette.primary.main,
-                                        0.3,
-                                    ),
-                                    bgcolor: alpha(
-                                        theme.palette.primary.main,
-                                        0.06,
-                                    ),
-                                })}
-                            >
-                                <Box
-                                    display="flex"
-                                    alignItems="center"
-                                    gap={0.75}
-                                    color="primary.main"
-                                >
-                                    {image.source === "AUGMENTED" ? (
-                                        <AutoFixHighIcon
-                                            sx={{ fontSize: 16 }}
-                                        />
-                                    ) : (
-                                        <AutoAwesomeIcon
-                                            sx={{ fontSize: 16 }}
-                                        />
-                                    )}
-                                    <StyledTypography
-                                        variant="subtitle2"
-                                        fontWeight={700}
-                                    >
-                                        {t(
-                                            image.source === "AUGMENTED"
-                                                ? "pages.admin.personas.photos.augment.augmented"
-                                                : "pages.admin.personas.photos.generate.generated",
-                                        )}
-                                    </StyledTypography>
-                                </Box>
-                                {image.generation.referenceIds.length > 0 && (
-                                    <ReferenceThumbs
-                                        ids={image.generation.referenceIds}
-                                        images={images}
-                                        onOpen={(id) => {
-                                            const i = images.findIndex(
-                                                (x) => x.id === id,
-                                            );
-                                            if (i >= 0) onIndexChange(i);
-                                        }}
-                                    />
-                                )}
-                                <StyledTypography
-                                    variant="caption"
-                                    color="text.secondary"
-                                >
-                                    {t(
-                                        "pages.admin.personas.photos.generate.promptLabel",
-                                    )}
-                                </StyledTypography>
-                                <StyledTypography
-                                    variant="body2"
-                                    sx={{ wordBreak: "break-word" }}
-                                    title={image.generation.fullPrompt}
-                                >
-                                    {image.generation.prompt}
-                                </StyledTypography>
-                                {image.generation.negativePrompt && (
-                                    <>
-                                        <StyledTypography
-                                            variant="caption"
-                                            color="text.secondary"
-                                        >
-                                            {t(
-                                                "pages.admin.personas.photos.generate.negative",
-                                            )}
-                                        </StyledTypography>
-                                        <StyledTypography
-                                            variant="body2"
-                                            sx={{ wordBreak: "break-word" }}
-                                        >
-                                            {image.generation.negativePrompt}
-                                        </StyledTypography>
-                                    </>
-                                )}
-                                <StyledTypography
-                                    variant="caption"
-                                    color="text.disabled"
-                                >
-                                    {t(
-                                        "pages.admin.personas.photos.generate.details",
-                                        {
-                                            model: image.generation.modelId,
-                                            width: image.generation.width,
-                                            height: image.generation.height,
-                                            seed: image.generation.seed,
-                                        },
-                                    )}
-                                </StyledTypography>
-                            </Box>
+                            <GenerationDetails
+                                generation={image.generation}
+                                source={image.source}
+                                images={images}
+                                onOpenImage={(id) => {
+                                    const i = images.findIndex(
+                                        (x) => x.id === id,
+                                    );
+                                    if (i >= 0) onIndexChange(i);
+                                }}
+                            />
                         )}
 
                         <StyledDivider />
@@ -398,64 +304,27 @@ export function DatasetImageViewer({
     );
 }
 
-/** «Дополнено по фото»: миниатюры референсов (удалённые — просто счётчиком), клик — открыть */
-function ReferenceThumbs({
-    ids,
-    images,
-    onOpen,
-}: {
-    ids: string[];
-    images: DatasetImageDto[];
-    onOpen: (id: string) => void;
-}) {
-    const t = useTranslations();
-    const found = ids
-        .map((id) => images.find((i) => i.id === id))
-        .filter((i): i is DatasetImageDto => !!i);
-
-    return (
-        <Box display="flex" flexDirection="column" gap={0.5}>
-            <StyledTypography variant="caption" color="text.secondary">
-                {t("pages.admin.personas.photos.augment.byPhotos", {
-                    count: ids.length,
-                })}
-            </StyledTypography>
-            <Box display="flex" gap={0.75} flexWrap="wrap">
-                {found.map((ref) => (
-                    <Box
-                        key={ref.id}
-                        component="img"
-                        src={(ref.train ?? ref.original).url}
-                        alt=""
-                        onClick={() => onOpen(ref.id)}
-                        sx={{
-                            width: 48,
-                            height: 48,
-                            objectFit: "cover",
-                            borderRadius: 1,
-                            cursor: "pointer",
-                        }}
-                    />
-                ))}
-            </Box>
-        </Box>
-    );
-}
-
 /** Пометка «Автоподпись · модель»: подпись сделана «Описать фото»; ручная правка её снимает */
 function AutoCaptionNote({ meta }: { meta: DatasetImageCaptionMetaDto }) {
     const t = useTranslations();
     const { data } = useAvailableAiModels(["CAPTION"]);
-    const model =
-        data?.models.find((m) => m.id === meta.modelId)?.name ?? meta.modelId;
+    const found = data?.models.find((m) => m.id === meta.modelId);
+    const model = found?.name ?? meta.modelId;
 
     return (
         <StyledTooltip
-            title={t("pages.admin.personas.photos.describe.autoHint", {
-                mode: t(
-                    `pages.admin.personas.photos.describe.modes.${meta.mode}`,
-                ),
-            })}
+            title={
+                <Box display="flex" flexDirection="column" gap={0.5}>
+                    <span>
+                        {t("pages.admin.personas.photos.describe.autoHint", {
+                            mode: t(
+                                `pages.admin.personas.photos.describe.modes.${meta.mode}`,
+                            ),
+                        })}
+                    </span>
+                    <AiModelConfigLine config={meta.config} model={found} />
+                </Box>
+            }
         >
             <Box
                 display="flex"

@@ -1,0 +1,97 @@
+{
+  "name": "ivdaria",
+  "note": "Обучена вручную в AI-Toolkit (18.11), перенесена на сайт",
+  "baseModelId": "krea2-turbo",
+  "triggerWord": "ivdaria",
+  "jobName": "ivdaria_krea2",
+  "totalSteps": 2500,
+  "strength": 1.5,
+  "selectedStep": 2500,
+  "datasetName": "ivdaria (AI-Toolkit)",
+  "imageCount": 36,
+  "config": {
+    "trainSteps": 2500,
+    "trainLearningRate": 0.0001,
+    "trainRank": 32,
+    "trainAlpha": 32,
+    "trainResolution": "1024",
+    "trainBatch": 1,
+    "trainOptimizer": "adamw8",
+    "trainFocus": "balanced",
+    "trainCaptionDropout": 0.05,
+    "trainSaveEvery": 250,
+    "trainSamples": true,
+    "trainSampleStart": 500,
+    "trainQuantize": true,
+    "trainLowVram": true,
+    "trainCacheText": true
+  },
+  "samplePrompts": [
+    "ivdaria woman, close-up portrait, long dark hair, white blouse, sitting in a sunny cafe, natural window light",
+    "ivdaria woman, full body shot walking on a city street, black midi dress and white sneakers, golden hour light",
+    "ivdaria woman, medium shot on a beach at sunset, light linen shirt, wind in her hair, warm soft light"
+  ],
+  "files": [
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000000250.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000000500.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000000750.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000001000.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000001250.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000001500.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000001750.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000002000.safetensors",
+      "size": 228587776
+    },
+    {
+      "path": "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\ivdaria_krea2_000002250.safetensors",
+      "size": 228587776
+    }
+  ],
+  "samples": [
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794979956061__000000500_0.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794980114215__000000500_1.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794980268730__000000500_2.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794985110887__000001000_0.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794985263978__000001000_1.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794985417066__000001000_2.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794990330704__000001500_0.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794990488967__000001500_1.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1794990646286__000001500_2.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1795009971850__000002000_0.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1795010136516__000002000_1.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1795010301992__000002000_2.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1795015448543__000002500_0.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1795015613186__000002500_1.jpg",
+    "C:\\Users\\Shadow\\ai-toolkit\\output\\ivdaria_krea2\\samples\\1795015777825__000002500_2.jpg"
+  ],
+  "extraCheckpoints": [
+    {
+      "step": 2500,
+      "file": "ivdaria_krea2_final.safetensors",
+      "size": 228587776
+    }
+  ],
+  "finishedAt": "2026-11-18T15:21:22Z"
+}

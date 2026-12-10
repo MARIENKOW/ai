@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { ACTIVE_TASK_STATUSES, PagedResult, TaskDto } from "@myorg/shared/dto";
-import { DemoTaskParamsInput } from "@myorg/shared/form";
 import { taskKeys } from "@/lib/tanstack/keys";
 import { TaskParams, defaultTaskParams } from "@/lib/tanstack/listDefaults";
 import TaskService from "@/services/task/task.service";
 import { $apiAdminClient } from "@/utils/api/admin/fetch.admin.client";
 import { errorHandler } from "@/helpers/error/error.handler.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
+import { showModelSettingsError } from "@/components/aiModels/modelSettingsError";
+import { useModelSettingsPush } from "@/components/aiModels/useModelSettingsPush";
 
 export { defaultTaskParams };
 
@@ -49,6 +50,17 @@ export function usePersonaGenerations(personaId: string) {
         status: "all",
         personaId,
         type: "GENERATE_DATASET_IMAGES",
+        limit: PERSONA_GENERATIONS_LIMIT,
+    });
+}
+
+/** Обучения LoRA по персоне (активные и недавние) — прогресс и ошибки версий во вкладке «Модели» */
+export function usePersonaTrainings(personaId: string) {
+    return useTasks({
+        page: 1,
+        status: "all",
+        personaId,
+        type: "TRAIN_LORA",
         limit: PERSONA_GENERATIONS_LIMIT,
     });
 }
@@ -163,15 +175,50 @@ export function useProbeTask() {
     });
 }
 
-export function useRetryTask() {
+/** Как часто спрашиваем «есть ли исполнитель», пока есть незавершённые задачи */
+const WORKERS_POLL_MS = 10_000;
+
+/**
+ * Исполнители задач: живы ли и место задач в очереди. Опрашиваем только пока есть
+ * незавершённые задачи (enabled) — иначе вопрос «кто выполнит» не стоит
+ */
+export function useTaskWorkers(enabled: boolean) {
+    return useQuery({
+        queryKey: taskKeys.workers(),
+        queryFn: () => service.workers().then((r) => r.data),
+        enabled,
+        refetchInterval: enabled ? WORKERS_POLL_MS : false,
+        staleTime: WORKERS_POLL_MS / 2,
+    });
+}
+
+/**
+ * «Продолжить» ту же задачу после ошибки / отмены / прерывания: снова в очередь,
+ * готовые фото остаются, делаются только несделанные
+ */
+export function useResumeTask() {
     const t = useTranslations();
-    const { syncLists, syncCount } = useTaskCache();
+    const openSettings = useModelSettingsPush();
+    const { upsert, syncLists, syncCount } = useTaskCache();
 
     return useMutation({
-        mutationFn: (id: string) => service.retry(id).then((r) => r.data),
-        onSuccess: () =>
-            snackbarSuccess(t("pages.admin.tasks.feedback.retried")),
-        onError: (error) => errorHandler({ error, t }),
+        mutationFn: (id: string) => service.resume(id).then((r) => r.data),
+        onSuccess: (task) => {
+            upsert(task);
+            snackbarSuccess(t("pages.admin.tasks.feedback.resumed"));
+        },
+        onError: (error) => {
+            // Изменились настройки модели / версия весов не скачана — с кнопкой «Открыть настройки»
+            if (
+                !showModelSettingsError(
+                    error,
+                    t("pages.admin.aiModels.params.openSettings"),
+                    openSettings,
+                )
+            ) {
+                errorHandler({ error, t });
+            }
+        },
         onSettled: () => {
             syncLists();
             syncCount();
@@ -179,16 +226,27 @@ export function useRetryTask() {
     });
 }
 
-export function useRunDemoTask() {
+export function useRetryTask() {
     const t = useTranslations();
+    const openSettings = useModelSettingsPush();
     const { syncLists, syncCount } = useTaskCache();
 
     return useMutation({
-        mutationFn: (body: DemoTaskParamsInput) =>
-            service.runDemo(body).then((r) => r.data),
+        mutationFn: (id: string) => service.retry(id).then((r) => r.data),
         onSuccess: () =>
-            snackbarSuccess(t("pages.admin.tasks.feedback.demoStarted")),
-        onError: (error) => errorHandler({ error, t }),
+            snackbarSuccess(t("pages.admin.tasks.feedback.retried")),
+        onError: (error) => {
+            // «Доделать»: изменились настройки модели / версия весов не скачана — с кнопкой
+            if (
+                !showModelSettingsError(
+                    error,
+                    t("pages.admin.aiModels.params.openSettings"),
+                    openSettings,
+                )
+            ) {
+                errorHandler({ error, t });
+            }
+        },
         onSettled: () => {
             syncLists();
             syncCount();

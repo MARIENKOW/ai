@@ -1,0 +1,30 @@
+// Загруженная LoRA: файл лежит в папке LoRA ComfyUI на GPU-машине, здесь — описание.
+// Добавляет SUPERADMIN на странице базовой модели — для всех админов. Привязана к семейству
+// модели из реестра (loraFamily: Krea 2 Raw и Turbo — «krea2»), подходит всем его моделям.
+// Обученные на сайте LoRA персон — отдельно (Lora, persona/lora.prisma).
+model ModelLora {
+    id String @id @default(uuid())
+
+    // Семейство из реестра (loraFamily модели, иначе её id)
+    family   String
+    // Имя файла, как его видит ComfyUI (lora_name): «krea2/style.safetensors». Файла может
+    // ещё не быть — тогда LoRA помечена «файла нет» и в генерации не выбирается
+    file     String
+    name     String
+    note     String?
+    // Сила по умолчанию (0…2) — с ней LoRA добавляется в генерацию
+    strength Float   @default(1)
+    // [{ word, note }] — триггер-слова и заметки к ним; может быть пусто
+    triggers Json    @default("[]")
+    // Откуда взята (Civitai, Hugging Face) — справка
+    sourceUrl String?
+    // Кто добавил (текст: админа могут удалить, LoRA должна остаться)
+    createdById String?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([family, file])
+    @@index([family])
+    @@map("model_loras")
+}

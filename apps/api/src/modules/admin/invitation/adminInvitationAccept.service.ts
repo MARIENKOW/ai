@@ -37,8 +37,7 @@ export class AdminInvitationAcceptService {
             });
         }
 
-        const isExpired =
-            Date.now() > invitation.createdAt.getTime() + TTL;
+        const isExpired = Date.now() > invitation.createdAt.getTime() + TTL;
         if (isExpired) {
             throw new ValidationException({
                 root: [
@@ -78,8 +77,7 @@ export class AdminInvitationAcceptService {
             });
         }
 
-        const isExpired =
-            Date.now() > invitation.createdAt.getTime() + TTL;
+        const isExpired = Date.now() > invitation.createdAt.getTime() + TTL;
         if (isExpired) {
             throw new ValidationException({
                 root: [

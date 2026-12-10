@@ -29,4 +29,4 @@ export const isAdminActor = (actor: Actor): actor is AdminActor =>
     actor.type === "ADMIN";
 
 export const isSuperAdmin = (actor: Actor): actor is AdminActor =>
-    isAdminActor(actor) && actor.role === 'SUPERADMIN';
+    isAdminActor(actor) && actor.role === "SUPERADMIN";

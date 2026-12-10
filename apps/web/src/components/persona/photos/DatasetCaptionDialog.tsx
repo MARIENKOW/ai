@@ -6,6 +6,7 @@ import {
     DialogContent,
     DialogTitle,
     FormControlLabel,
+    MenuItem,
     Radio,
     RadioGroup,
     ToggleButton,
@@ -19,7 +20,12 @@ import { StyledDialog } from "@/components/ui/StyledDialog";
 import { StyledAlert } from "@/components/ui/StyledAlert";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledTypography } from "@/components/ui/StyledTypography";
+import { StyledTextField } from "@/components/ui/StyledTextField";
 import { useDescribeImages } from "@/hooks/tanstack/useDatasetMutations";
+import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
+import { ModelRunSettings } from "@/components/aiModels/ModelRunSettings";
+import { RunSettingsChange } from "@/components/aiModels/AiModelParamsEditor";
+import { runSettingsErrors } from "@/components/aiModels/paramErrors";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 
 type Scope = "missing" | "all";
@@ -52,21 +58,46 @@ export function DatasetCaptionDialog({
     const describe = useDescribeImages(personaId, datasetId);
     const [scope, setScope] = useState<Scope>("missing");
     const [mode, setMode] = useState<DescribeMode>("caption");
+    // Модель подписей — «по умолчанию» (или первая подключённая); «Настроить» — её настройки
+    const available = useAvailableAiModels(["CAPTION"]);
+    const captionModels = (available.data?.models ?? []).filter((m) =>
+        m.connectedFor.includes("CAPTION"),
+    );
+    // Выбор модели (если их несколько); по умолчанию — «по умолчанию» для подписей
+    const [modelId, setModelId] = useState<string | null>(null);
+    const model =
+        captionModels.find((m) => m.id === modelId) ??
+        captionModels.find((m) => m.id === available.data?.defaults.CAPTION) ??
+        captionModels[0];
+    const [run, setRun] = useState<RunSettingsChange>({
+        overrides: {},
+        invalid: false,
+    });
+    const [settingsErrors, setSettingsErrors] = useState<
+        Record<string, string>
+    >({});
 
     const missing = images.filter((i) => !hasCaption(i));
     const targets = scope === "missing" ? missing : images;
     // Подпись есть, а пометки «автоматическая» нет — писали или правили руками
     const manual = images.filter((i) => hasCaption(i) && !i.captionMeta);
 
-    const submit = () =>
+    const submit = () => {
+        setSettingsErrors({});
         describe.mutate(
             {
                 imageIds: targets.map((i) => i.id),
                 mode,
                 save: true,
                 overwrite: scope === "all",
+                modelId: model?.id,
+                settings:
+                    Object.keys(run.overrides).length > 0
+                        ? run.overrides
+                        : undefined,
             },
             {
+                onError: (error) => setSettingsErrors(runSettingsErrors(error)),
                 onSuccess: () => {
                     snackbarSuccess(
                         t("pages.admin.personas.photos.captionRun.started"),
@@ -76,6 +107,7 @@ export function DatasetCaptionDialog({
                 },
             },
         );
+    };
 
     return (
         <StyledDialog open={open} onClose={onClose} fullWidth maxWidth="xs">
@@ -176,6 +208,31 @@ export function DatasetCaptionDialog({
                     </StyledTypography>
                 </Box>
 
+                {captionModels.length > 1 && model && (
+                    <StyledTextField
+                        select
+                        size="small"
+                        label={t("pages.admin.personas.photos.generate.model")}
+                        value={model.id}
+                        onChange={(e) => setModelId(e.target.value)}
+                    >
+                        {captionModels.map((m) => (
+                            <MenuItem key={m.id} value={m.id}>
+                                {m.name}
+                            </MenuItem>
+                        ))}
+                    </StyledTextField>
+                )}
+                {model && (
+                    <ModelRunSettings
+                        key={model.id}
+                        model={model}
+                        capability="CAPTION"
+                        errors={settingsErrors}
+                        onChange={setRun}
+                    />
+                )}
+
                 <Box
                     display="flex"
                     flexDirection={{ xs: "column", sm: "row" }}
@@ -193,7 +250,7 @@ export function DatasetCaptionDialog({
                         variant="contained"
                         color="secondary"
                         startIcon={<SubjectIcon />}
-                        disabled={targets.length === 0}
+                        disabled={targets.length === 0 || run.invalid}
                         loading={describe.isPending}
                         onClick={submit}
                     >

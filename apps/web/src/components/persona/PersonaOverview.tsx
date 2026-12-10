@@ -137,11 +137,11 @@ export function PersonaOverview() {
                         </SummaryRow>
                         <StyledDivider />
                         <SummaryRow
-                            label={t("pages.admin.personas.page.tabs.models")}
+                            label={t("pages.admin.personas.page.tabs.loras")}
                         >
                             <StyledTypography variant="body2" fontWeight={600}>
-                                {t("pages.admin.personas.models", {
-                                    count: persona.modelCount,
+                                {t("pages.admin.personas.loras", {
+                                    count: persona.loraCount,
                                 })}
                             </StyledTypography>
                         </SummaryRow>

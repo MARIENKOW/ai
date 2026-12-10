@@ -70,7 +70,8 @@ export class ResetPasswordTokenAdminService {
             throw new NotFoundException();
         }
         const adminData = await this.admin.findById(payload.adminId);
-        if (!adminData || adminData.status === "BLOCKED") throw new NotFoundException();
+        if (!adminData || adminData.status === "BLOCKED")
+            throw new NotFoundException();
         const resetPasswordToken = await this.findByAdminId(adminData.id);
         if (!resetPasswordToken) throw new NotFoundException();
         const isValid = this.hash.verifySha256(

@@ -8,16 +8,16 @@ import { useTranslations } from "next-intl";
 import { FULL_PATH_ROUTE, ROUTE } from "@myorg/shared/route";
 import { Link, usePathname } from "@/i18n/navigation";
 
-const { photos, models } = ROUTE.admin.personas;
+const { photos, loras } = ROUTE.admin.personas;
 
 /** Ссылки вкладок персоны: каждая вкладка — отдельный URL */
 export function personaTabHref(
     id: string,
-    tab: "overview" | "photos" | "models" = "overview",
+    tab: "overview" | "photos" | "loras" = "overview",
 ) {
     const base = `${FULL_PATH_ROUTE.admin.personas.path}/${id}`;
     if (tab === "photos") return `${base}/${photos.path}`;
-    if (tab === "models") return `${base}/${models.path}`;
+    if (tab === "loras") return `${base}/${loras.path}`;
     return base;
 }
 
@@ -27,14 +27,14 @@ export function PersonaTabs({ id }: { id: string }) {
 
     const current = pathname.endsWith(`/${photos.path}`)
         ? "photos"
-        : pathname.endsWith(`/${models.path}`)
-          ? "models"
+        : pathname.endsWith(`/${loras.path}`)
+          ? "loras"
           : "overview";
 
     const tabs = [
         { value: "overview", icon: <DashboardOutlinedIcon /> },
         { value: "photos", icon: <PhotoLibraryOutlinedIcon /> },
-        { value: "models", icon: <AutoAwesomeOutlinedIcon /> },
+        { value: "loras", icon: <AutoAwesomeOutlinedIcon /> },
     ] as const;
 
     return (

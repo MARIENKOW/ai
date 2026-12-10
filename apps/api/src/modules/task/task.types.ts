@@ -1,12 +1,5 @@
-import { Job } from "bullmq";
 import { z } from "zod";
 import { TaskType } from "@myorg/shared/dto";
-
-export interface TaskJobData {
-    taskId: string;
-}
-
-export type TaskJob = Job<TaskJobData, void>;
 
 export interface TaskProgressUpdate {
     /** 0–100 */
@@ -42,8 +35,13 @@ export interface TaskContext<P> {
     onProbe: (listener: () => Promise<boolean>) => () => void;
     /** Результат прошлого запуска этой же задачи (продолжение после перезапуска API), иначе null */
     previousResult: unknown;
-    /** Задачу продолжают после падения процесса (не первый запуск) */
+    /** Задачу продолжают после падения процесса или кнопкой «Продолжить» (не первый запуск) */
     resumed: boolean;
+    /**
+     * Задача всё ещё за этим исполнителем? Вызывать перед записью вне таблицы задач (фото в набор,
+     * подписи, итог обучения): аренду забрал другой — TaskLostError, ничего не пишем, не дублируем
+     */
+    ensureOwned: () => Promise<void>;
 }
 
 /**
@@ -56,8 +54,9 @@ export interface TaskHandler<P = unknown, R extends object = object> {
     paramsSchema: z.ZodType<P>;
     run(ctx: TaskContext<P>): Promise<R>;
     /**
-     * Можно продолжить после падения процесса: сторож вернёт задачу в очередь вместо «прервана»,
-     * обработчик продолжит с previousResult. Нет — «прервана» и «Повторить».
+     * Можно продолжить после падения процесса: следующий исполнитель заберёт задачу с истёкшей
+     * арендой, обработчик продолжит с previousResult. Нет — «прервана» и «Повторить».
+     * Должно совпадать с RESUMABLE_TASK_TYPES (shared) — проверяется при старте.
      */
     resumable?: boolean;
     /**
@@ -70,6 +69,16 @@ export interface TaskHandler<P = unknown, R extends object = object> {
      * Нет метода — повтор с теми же параметрами.
      */
     retryParams?(params: P, result: unknown, skipItems: number[]): P | null;
+}
+
+/**
+ * Аренду задачи забрал другой исполнитель (этот долго не подавал пульс). Обработчик должен
+ * просто выйти: без отмены в ComfyUI / AI-Toolkit и без записей — задачу ведёт новый владелец
+ */
+export class TaskLostError extends Error {
+    constructor(taskId: string) {
+        super(`Task ${taskId} is now owned by another worker`);
+    }
 }
 
 /** Бросает обработчик (или помощник), когда увидел отмену */

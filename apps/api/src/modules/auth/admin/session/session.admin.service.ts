@@ -12,9 +12,7 @@ import { HashService } from "@/infrastructure/hash/hash.service";
 import { env } from "@/config";
 import { RequestContextService } from "@/common/request-context/request-context.service";
 import { SessionAdminDto, SessionAdminViewDto } from "@myorg/shared/dto";
-import {
-    mapSessionAdminView,
-} from "@/modules/auth/admin/session/session.admin.mapper";
+import { mapSessionAdminView } from "@/modules/auth/admin/session/session.admin.mapper";
 
 export type AccessTokenAdminPayload = { adminId: string; sessionId: string };
 export type RefreshTokenAdminPayload = { adminId: string; sessionId: string };
@@ -107,8 +105,11 @@ export class SessionAdminService {
         const sessionData = await this.findById(payload.sessionId);
         if (!sessionData) throw new UnauthorizedException();
 
-        const admin = await this.prisma.admin.findUnique({ where: { id: sessionData.adminId } });
-        if (!admin || admin.status !== "ACTIVE") throw new UnauthorizedException();
+        const admin = await this.prisma.admin.findUnique({
+            where: { id: sessionData.adminId },
+        });
+        if (!admin || admin.status !== "ACTIVE")
+            throw new UnauthorizedException();
 
         // Проверяем текущий токен
         const isValid = this.hash.verifySha256(
@@ -173,7 +174,9 @@ export class SessionAdminService {
             data: {
                 adminId,
                 id,
-                expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_EXPIRES * 1000),
+                expiresAt: new Date(
+                    Date.now() + this.REFRESH_TOKEN_EXPIRES * 1000,
+                ),
                 refreshTokenHash,
                 ip: this.requestContext.ip,
                 userAgent: this.requestContext.userAgent,

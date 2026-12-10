@@ -33,6 +33,11 @@ export const FILE_CONFIG: Record<FileEntityType, FileEntityConfig> = {
         folder: "datasets/train",
         private: false,
     },
+    // Тестовые фото обучения LoRA (сетка «шаг × промпт») — копии из AI-Toolkit
+    [FileEntityType.LORA_SAMPLE]: {
+        folder: "loras/samples",
+        private: false,
+    },
 };
 
 export const FILE_PUBLIC: FileEntityConfig[] = Object.entries(FILE_CONFIG)

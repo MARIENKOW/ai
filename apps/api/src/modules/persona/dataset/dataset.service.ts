@@ -26,8 +26,11 @@ import {
     mapDataset,
     mapDatasetDetails,
     mapDatasetImage,
+    parseConfig,
 } from "@/modules/persona/dataset/dataset.mapper";
 import {
+    AiCapability,
+    AiModelConfig,
     DatasetImageCaptionMetaDto,
     DatasetImageDto,
     PersonaDatasetDetailsDto,
@@ -44,6 +47,9 @@ import {
     UpdateDatasetImageDtoOutput,
     UpdatePersonaDatasetDtoOutput,
 } from "@myorg/shared/form";
+import { workflowFor } from "@/modules/ai-models/registry/workflow";
+import { AiModelParamsService } from "@/modules/ai-models/ai-model-params.service";
+import { LoraPicksService } from "@/modules/ai-models/lora-picks.service";
 
 @Injectable()
 export class DatasetService {
@@ -51,8 +57,10 @@ export class DatasetService {
         private prisma: PrismaService,
         private image: ImageService,
         private aiModels: AiModelsService,
+        private aiParams: AiModelParamsService,
         private tasks: TaskService,
         private i18n: I18nService<MessageStructure>,
+        private loraPicks: LoraPicksService,
     ) {}
 
     // ── Наборы ────────────────────────────────────────────────────────────────
@@ -135,7 +143,8 @@ export class DatasetService {
         await this.prisma.$transaction([
             // DatasetImage держит оригинал с onDelete: Restrict — удаляем его первым
             this.prisma.datasetImage.deleteMany({ where: { datasetId: id } }),
-            this.prisma.personaModel.updateMany({
+            // LoRA остаются со снимком набора — связь просто обнуляем
+            this.prisma.lora.updateMany({
                 where: { datasetId: id },
                 data: { datasetId: null },
             }),
@@ -181,7 +190,26 @@ export class DatasetService {
         return this.tasks.create(
             actor,
             "GENERATE_DATASET_IMAGES",
-            { ...body, datasetId: targetId, modelId },
+            {
+                ...body,
+                datasetId: targetId,
+                modelId,
+                config: await this.configFor(
+                    actor,
+                    modelId,
+                    "TEXT_TO_IMAGE",
+                    body.config,
+                    body.settings,
+                ),
+                // Выбранные LoRA — снимком (файл и сила); «Повторить» повторит задачу с этим снимком
+                loraFiles: await this.loraPicks.resolve(
+                    actor,
+                    personaId,
+                    modelId,
+                    "TEXT_TO_IMAGE",
+                    body.loras,
+                ),
+            },
             personaId,
         );
     }
@@ -232,7 +260,26 @@ export class DatasetService {
         return this.tasks.create(
             actor,
             "GENERATE_DATASET_IMAGES",
-            { ...body, datasetId: targetId, modelId },
+            {
+                ...body,
+                datasetId: targetId,
+                modelId,
+                config: await this.configFor(
+                    actor,
+                    modelId,
+                    "IMAGE_EDIT",
+                    body.config,
+                    body.settings,
+                ),
+                // Выбранные LoRA — снимком (файл и сила); «Повторить» повторит задачу с этим снимком
+                loraFiles: await this.loraPicks.resolve(
+                    actor,
+                    personaId,
+                    modelId,
+                    "IMAGE_EDIT",
+                    body.loras,
+                ),
+            },
             personaId,
         );
     }
@@ -293,8 +340,38 @@ export class DatasetService {
                 imageIds: targets.map((i) => i.id),
                 datasetId: id,
                 modelId,
+                config: await this.configFor(
+                    actor,
+                    modelId,
+                    "CAPTION",
+                    body.config,
+                    body.settings,
+                ),
             },
             personaId,
+        );
+    }
+
+    /**
+     * Снимок настроек модели для задачи: у «Повторить» — тот, с чем запускали (проверит
+     * обработчик в assertCanStart: изменились — отказ со списком), иначе — личные значения
+     * того, кто запускает (замкнутые — «по умолчанию») плюс изменения «Настроить» на этот запуск
+     */
+    private async configFor(
+        actor: AdminActor,
+        modelId: string,
+        capability: AiCapability,
+        snapshot?: AiModelConfig,
+        settings?: AiModelConfig,
+    ): Promise<AiModelConfig> {
+        return (
+            snapshot ??
+            this.aiParams.effectiveWith(
+                modelId,
+                actor.admin.id,
+                capability,
+                settings,
+            )
         );
     }
 
@@ -307,10 +384,8 @@ export class DatasetService {
         requested?: string,
     ): Promise<string | null> {
         const connected = (modelId: string) => {
-            const workflow = getModel(modelId)?.workflow;
-            if (capability === "CAPTION") return !!workflow?.describeTasks;
-            if (capability === "IMAGE_EDIT") return !!workflow?.references;
-            return !!workflow;
+            const model = getModel(modelId);
+            return !!model && !!workflowFor(model, capability);
         };
         const usable = async (modelId?: string | null) =>
             !!modelId &&
@@ -395,7 +470,11 @@ export class DatasetService {
             where: { id: taskId, personaId, type: "DESCRIBE_DATASET_IMAGES" },
             select: { params: true, result: true },
         });
-        const params = task?.params as { modelId?: unknown; mode?: unknown };
+        const params = task?.params as {
+            modelId?: unknown;
+            mode?: unknown;
+            config?: unknown;
+        };
         const items = (task?.result as { items?: unknown } | null)?.items;
         if (!task || typeof params.modelId !== "string" || !items) return null;
         const same = Object.values(items as Record<string, unknown>).some(
@@ -410,6 +489,7 @@ export class DatasetService {
             mode: params.mode === "prompt" ? "prompt" : "caption",
             taskId,
             at: new Date().toISOString(),
+            config: parseConfig(params.config),
         };
     }
 
@@ -536,6 +616,10 @@ export class DatasetService {
     private async assertNotGenerating(datasetId: string): Promise<void> {
         if (await this.tasks.hasActiveForDataset(datasetId)) {
             throw new ConflictException("dataset.generating");
+        }
+        // Обучение LoRA ещё не забрало фото набора в AI-Toolkit
+        if (await this.tasks.hasPendingTrainingForDataset(datasetId)) {
+            throw new ConflictException("dataset.training");
         }
     }
 

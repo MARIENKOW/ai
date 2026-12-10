@@ -12,8 +12,7 @@ import type {
 export const blogKeys = {
     all: ["blogs"] as const,
     lists: () => [...blogKeys.all, "list"] as const,
-    list: (params: BlogParams) =>
-        [...blogKeys.lists(), params] as const,
+    list: (params: BlogParams) => [...blogKeys.lists(), params] as const,
 };
 
 export const invitationKeys = {
@@ -26,8 +25,7 @@ export const invitationKeys = {
 export const videoKeys = {
     all: ["videos"] as const,
     lists: () => [...videoKeys.all, "list"] as const,
-    list: (params: VideoParams) =>
-        [...videoKeys.lists(), params] as const,
+    list: (params: VideoParams) => [...videoKeys.lists(), params] as const,
 };
 
 export const imageKeys = {
@@ -62,9 +60,24 @@ export const aiModelKeys = {
     registry: () => [...aiModelKeys.all, "registry"] as const,
     /** Состояние ComfyUI (SUPERADMIN) */
     engine: () => [...aiModelKeys.all, "engine"] as const,
+    /** Состояние AI-Toolkit — обучение LoRA (SUPERADMIN) */
+    trainer: () => [...aiModelKeys.all, "trainer"] as const,
     /** Доступные для выбора, опционально по умению */
     available: (capability?: string) =>
         [...aiModelKeys.all, "available", capability ?? "all"] as const,
+    /** Настройки модели: «по умолчанию» и замки (SUPERADMIN) */
+    params: (id: string, weights?: string) =>
+        [...aiModelKeys.all, "params", id, weights ?? ""] as const,
+    /** Мои значения настроек модели (у версии весов; "" — выбранной мной) */
+    mine: (id: string, weights?: string) =>
+        [...aiModelKeys.all, "mine", id, weights ?? ""] as const,
+    /** Загруженные LoRA семейства (по семейству — у Krea 2 Raw и Turbo общий кэш) */
+    loras: (family: string) => [...aiModelKeys.all, "loras", family] as const,
+    /** Файлы в папках LoRA ComfyUI (SUPERADMIN) */
+    loraFiles: () => [...aiModelKeys.all, "lora-files"] as const,
+    /** Файлы папки ComfyUI для слота-загрузчика версии весов (SUPERADMIN) */
+    versionFiles: (id: string, slot: string) =>
+        [...aiModelKeys.all, "version-files", id, slot] as const,
 };
 
 export const personaKeys = {
@@ -82,8 +95,12 @@ export const datasetKeys = {
         [...datasetKeys.all(personaId), "detail", id] as const,
 };
 
-export const personaModelKeys = {
-    all: (personaId: string) => ["persona-models", personaId] as const,
+export const loraKeys = {
+    /** LoRA персоны */
+    all: (personaId: string) => ["loras", personaId] as const,
+    /** LoRA для выбора в генерации (по модели и действию) */
+    options: (personaId: string, modelId: string, capability: string) =>
+        [...loraKeys.all(personaId), "options", modelId, capability] as const,
 };
 
 export const taskKeys = {
@@ -92,4 +109,5 @@ export const taskKeys = {
     list: (params: TaskParams) => [...taskKeys.lists(), params] as const,
     detail: (id: string) => [...taskKeys.all, "detail", id] as const,
     activeCount: () => [...taskKeys.all, "active-count"] as const,
+    workers: () => [...taskKeys.all, "workers"] as const,
 };

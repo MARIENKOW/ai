@@ -70,7 +70,16 @@ export class BlogController {
         @Query("dateTo") dateTo: string = "",
         @Query("query") query: string = "",
     ): Promise<PagedResult<BlogDto>> {
-        return this.blog.getAll(page, limit, order, short, important, dateFrom, dateTo, query);
+        return this.blog.getAll(
+            page,
+            limit,
+            order,
+            short,
+            important,
+            dateFrom,
+            dateTo,
+            query,
+        );
     }
     @Get(":id")
     @Auth("ADMIN")

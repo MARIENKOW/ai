@@ -1,4 +1,4 @@
-// Персона — группа моделей одного персонажа («Амина»).
+// Персона — один персонаж («Амина»): наборы фото, LoRA, задачи.
 // Принадлежит одному админу; при удалении админа удаляется вместе со всем содержимым.
 model Persona {
     id      String  @id @default(uuid())
@@ -22,7 +22,7 @@ model Persona {
     copiedAt        DateTime?
 
     datasets PersonaDataset[]
-    models   PersonaModel[]
+    loras    Lora[]
     tasks    Task[]
 
     createdAt DateTime @default(now())

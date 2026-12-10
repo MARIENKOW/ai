@@ -1,13 +1,26 @@
-import { PagedResult, TaskDto, TaskProbeDto } from "@myorg/shared/dto";
+import {
+    PagedResult,
+    TaskDto,
+    TaskProbeDto,
+    TaskWorkersDto,
+} from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
-import { DemoTaskParamsInput } from "@myorg/shared/form";
 import { FetchCustom, FetchCustomReturn } from "@/utils/api";
 import { TaskParams } from "@/lib/tanstack/listDefaults";
 import { toSearchParams } from "@/utils/toSearchParams";
 
 const { path } = FULL_PATH_ENDPOINT.tasks;
-const { activeCount, events, cancel, retry, demo, skip, check, probe } =
-    ENDPOINT.tasks;
+const {
+    activeCount,
+    events,
+    cancel,
+    retry,
+    skip,
+    check,
+    probe,
+    resume,
+    workers,
+} = ENDPOINT.tasks;
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -20,13 +33,16 @@ export default class TaskService {
     activeCount: () => FetchCustomReturn<{ count: number }>;
     cancel: (id: string) => FetchCustomReturn<TaskDto>;
     retry: (id: string) => FetchCustomReturn<TaskDto>;
+    /** «Продолжить» ту же задачу (готовое не переделывается) */
+    resume: (id: string) => FetchCustomReturn<TaskDto>;
+    /** Есть ли кому выполнять очередь и место задач в ней */
+    workers: () => FetchCustomReturn<TaskWorkersDto>;
     /** «Проверить сейчас»: процесс задачи пропал — продолжить немедленно */
     check: (id: string) => FetchCustomReturn<TaskDto>;
     /** «Проверить сейчас», пока задача ждёт ComfyUI (таймер попыток не сбивает) */
     probe: (id: string) => FetchCustomReturn<TaskProbeDto>;
     /** Убрать один элемент пакета (крестик на плитке генерации) */
     skip: (id: string, index: number) => FetchCustomReturn<TaskDto>;
-    runDemo: (body: DemoTaskParamsInput) => FetchCustomReturn<TaskDto>;
 
     constructor(api: FetchCustom) {
         this.getAll = ({ status, ...params }) => {
@@ -53,6 +69,12 @@ export default class TaskService {
         this.retry = (id) =>
             api<TaskDto>(`${path}/${id}/${retry.path}`, { method: "POST" });
 
+        this.resume = (id) =>
+            api<TaskDto>(`${path}/${id}/${resume.path}`, { method: "POST" });
+
+        this.workers = () =>
+            api<TaskWorkersDto>(`${path}/${workers.path}`, { method: "GET" });
+
         this.check = (id) =>
             api<TaskDto>(`${path}/${id}/${check.path}`, { method: "POST" });
 
@@ -65,13 +87,6 @@ export default class TaskService {
             api<TaskDto>(`${path}/${id}/${skip.path}`, {
                 method: "POST",
                 body: JSON.stringify({ index }),
-                headers: JSON_HEADERS,
-            });
-
-        this.runDemo = (body) =>
-            api<TaskDto>(`${path}/${demo.path}`, {
-                method: "POST",
-                body: JSON.stringify(body),
                 headers: JSON_HEADERS,
             });
     }

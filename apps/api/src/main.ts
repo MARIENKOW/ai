@@ -5,7 +5,18 @@ import { NestFactory } from "@nestjs/core";
 import cookieParser from "cookie-parser";
 
 async function bootstrap() {
+    // Только исполнитель задач (отдельный контейнер): без HTTP
+    if (env.APP_ROLE === "worker") {
+        const worker = await NestFactory.createApplicationContext(AppModule);
+        // SIGTERM (перезапуск, деплой) → задачи сразу обратно в очередь (TaskRunner)
+        worker.enableShutdownHooks();
+        console.log("task worker is running");
+        return;
+    }
+
     const app = await NestFactory.create(AppModule);
+    // SIGTERM / SIGINT (перезапуск dev-сервера, деплой) → TaskRunner сразу отдаёт задачи в очередь
+    app.enableShutdownHooks();
     app.setGlobalPrefix(env.NEXT_PUBLIC_API_GLOBAL_PREFIX);
     app.useGlobalFilters(new GlobalExceptionFilter());
     app.use(cookieParser());

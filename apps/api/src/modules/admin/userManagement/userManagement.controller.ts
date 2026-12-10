@@ -13,8 +13,15 @@ import { Auth } from "@/modules/auth/decorators/auth.decorator";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import { ZodValidationPipe } from "@/common/pipe/zod-validation";
 import { UserManagementService } from "@/modules/admin/userManagement/userManagement.service";
-import { UserManagementDto, PagedResult, SessionUserViewDto } from "@myorg/shared/dto";
-import { UpdateNoteUserManagementSchema, UpdateNoteUserManagementDtoOutput } from "@myorg/shared/form";
+import {
+    UserManagementDto,
+    PagedResult,
+    SessionUserViewDto,
+} from "@myorg/shared/dto";
+import {
+    UpdateNoteUserManagementSchema,
+    UpdateNoteUserManagementDtoOutput,
+} from "@myorg/shared/form";
 
 const { path } = FULL_PATH_ENDPOINT.admin.users;
 const { block, activate, note, sessions } = ENDPOINT.admin.users;

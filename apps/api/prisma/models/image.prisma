@@ -14,6 +14,7 @@ model Image {
     personaAvatar   Persona?      @relation("PersonaAvatar")
     datasetOriginal DatasetImage? @relation("DatasetImageOriginal")
     datasetTrain    DatasetImage? @relation("DatasetImageTrain")
+    loraSample      LoraSample?   @relation("LoraSampleImage")
     height     Int
     size       Int             // байты
     createdAt  DateTime        @default(now())

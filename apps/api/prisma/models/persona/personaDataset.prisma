@@ -1,5 +1,5 @@
 // Набор фото персоны (датасет) — «ядро» внешности.
-// Один набор может использоваться несколькими моделями персоны.
+// На одном наборе можно обучить несколько LoRA.
 // kind = RESERVE — «Запас»: один на персону, фото «на потом», в обучении не участвует.
 model PersonaDataset {
     id   String      @id @default(uuid())
@@ -11,7 +11,8 @@ model PersonaDataset {
     persona   Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
 
     images DatasetImage[]
-    models PersonaModel[]
+    // LoRA, обученные на этом наборе
+    loras  Lora[]
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt

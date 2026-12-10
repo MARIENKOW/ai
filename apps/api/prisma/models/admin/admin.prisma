@@ -25,6 +25,7 @@ model Admin {
   resetPasswordToken      ResetPasswordTokenAdmin?
   personas      Persona[]
   tasks         Task[]
+  aiModelParams AiModelAdminParam[]
 
   @@map("admins")
 }

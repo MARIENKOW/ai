@@ -5,7 +5,10 @@ import { useLocale } from "next-intl";
 import { formatDuration } from "@myorg/shared/utils";
 import { AvailableLanguage } from "@myorg/shared/i18n";
 
-export function useCountdown(expiresAt: string | null): { remaining: number; label: string } {
+export function useCountdown(expiresAt: string | null): {
+    remaining: number;
+    label: string;
+} {
     const locale = useLocale() as AvailableLanguage;
 
     const getRemaining = () =>
@@ -14,7 +17,10 @@ export function useCountdown(expiresAt: string | null): { remaining: number; lab
     const [remaining, setRemaining] = useState(getRemaining);
 
     useEffect(() => {
-        if (!expiresAt) { setRemaining(0); return; }
+        if (!expiresAt) {
+            setRemaining(0);
+            return;
+        }
         setRemaining(getRemaining());
         const id = setInterval(() => setRemaining(getRemaining()), 1_000);
         return () => clearInterval(id);

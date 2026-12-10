@@ -1,8 +1,11 @@
 #!/bin/sh
 set -e
 
-echo "[entrypoint] Applying database migrations..."
-node node_modules/prisma/build/index.js migrate deploy
+# Миграции применяет api; исполнитель задач (APP_ROLE=worker) стартует после него
+if [ "$APP_ROLE" != "worker" ]; then
+    echo "[entrypoint] Applying database migrations..."
+    node node_modules/prisma/build/index.js migrate deploy
+fi
 
 echo "[entrypoint] Regenerating Prisma client (safety check)..."
 node node_modules/prisma/build/index.js generate

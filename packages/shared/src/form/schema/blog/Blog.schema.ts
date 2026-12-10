@@ -17,11 +17,15 @@ const BlogImageSchema = z
     .nullable()
     .refine((f) => f !== null, getMessageKey("form.required"))
     .refine(
-        (f) => !(f instanceof File) || BLOG_IMAGE_CONFIG.allowedMimeTypes.includes(f.type),
+        (f) =>
+            !(f instanceof File) ||
+            BLOG_IMAGE_CONFIG.allowedMimeTypes.includes(f.type),
         getMessageKey("form.file.unsupportedType"),
     )
     .refine(
-        (f) => !(f instanceof File) || f.size <= BLOG_IMAGE_CONFIG.maxFileSizeBytes,
+        (f) =>
+            !(f instanceof File) ||
+            f.size <= BLOG_IMAGE_CONFIG.maxFileSizeBytes,
         getMessageKey("form.file.blogImage.tooLarge"),
     );
 

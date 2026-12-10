@@ -25,22 +25,34 @@ export function useUserListCache() {
         queryClient.invalidateQueries({ queryKey: userKeys.lists() });
     }
 
-    function update(updater: (u: UserManagementDto) => UserManagementDto, id: string) {
-        queryClient.setQueriesData<UserList>({ queryKey: userKeys.lists() }, (old) => {
-            if (!old) return old;
-            return { ...old, data: old.data.map((u) => (u.id === id ? updater(u) : u)) };
-        });
+    function update(
+        updater: (u: UserManagementDto) => UserManagementDto,
+        id: string,
+    ) {
+        queryClient.setQueriesData<UserList>(
+            { queryKey: userKeys.lists() },
+            (old) => {
+                if (!old) return old;
+                return {
+                    ...old,
+                    data: old.data.map((u) => (u.id === id ? updater(u) : u)),
+                };
+            },
+        );
     }
 
     function remove(id: string) {
-        queryClient.setQueriesData<UserList>({ queryKey: userKeys.lists() }, (old) => {
-            if (!old) return old;
-            return {
-                ...old,
-                data: old.data.filter((u) => u.id !== id),
-                meta: { ...old.meta, total: old.meta.total - 1 },
-            };
-        });
+        queryClient.setQueriesData<UserList>(
+            { queryKey: userKeys.lists() },
+            (old) => {
+                if (!old) return old;
+                return {
+                    ...old,
+                    data: old.data.filter((u) => u.id !== id),
+                    meta: { ...old.meta, total: old.meta.total - 1 },
+                };
+            },
+        );
     }
 
     return { cancel, sync, update, remove };
@@ -99,8 +111,13 @@ export function useUpdateUserNote() {
     const { cancel, update, sync } = useUserListCache();
 
     return useMutation({
-        mutationFn: ({ id, body }: { id: string; body: UpdateNoteUserManagementDtoOutput }) =>
-            service.updateNote(id, body).then((r) => r.data),
+        mutationFn: ({
+            id,
+            body,
+        }: {
+            id: string;
+            body: UpdateNoteUserManagementDtoOutput;
+        }) => service.updateNote(id, body).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             update(() => updated, updated.id);
@@ -124,16 +141,22 @@ export function useDeleteUserSession(userId: string) {
     const { sync: syncUsers } = useUserListCache();
 
     function syncSessions() {
-        queryClient.invalidateQueries({ queryKey: userSessionKeys.all(userId) });
+        queryClient.invalidateQueries({
+            queryKey: userSessionKeys.all(userId),
+        });
     }
 
     return useMutation({
-        mutationFn: (sessionId: string) => service.deleteSession(userId, sessionId),
+        mutationFn: (sessionId: string) =>
+            service.deleteSession(userId, sessionId),
         onSuccess: () => {
             snackbarSuccess(t("pages.admin.users.feedback.sessionDeleted"));
         },
         onError: (error) => errorHandler({ error, t }),
-        onSettled: () => { syncSessions(); syncUsers(); },
+        onSettled: () => {
+            syncSessions();
+            syncUsers();
+        },
     });
 }
 
@@ -143,7 +166,9 @@ export function useDeleteAllUserSessions(userId: string) {
     const { sync: syncUsers } = useUserListCache();
 
     function syncSessions() {
-        queryClient.invalidateQueries({ queryKey: userSessionKeys.all(userId) });
+        queryClient.invalidateQueries({
+            queryKey: userSessionKeys.all(userId),
+        });
     }
 
     return useMutation({
@@ -152,6 +177,9 @@ export function useDeleteAllUserSessions(userId: string) {
             snackbarSuccess(t("pages.admin.users.feedback.allSessionsDeleted"));
         },
         onError: (error) => errorHandler({ error, t }),
-        onSettled: () => { syncSessions(); syncUsers(); },
+        onSettled: () => {
+            syncSessions();
+            syncUsers();
+        },
     });
 }

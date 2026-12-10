@@ -1,0 +1,113 @@
+// LoRA персоны — одно обучение: выбрали базовую модель, набор, настройки — и пошло (как генерация).
+// Версий нет: хотите иначе — новая LoRA. Видна только владельцу персоны (SUPERADMIN — все).
+// Файлы LoRA лежат у программы обучения (AI-Toolkit, папка задачи jobName); ComfyUI видит их
+// как доп. папку loras (extra_model_paths.yaml).
+// Снимки (набор, триггер-слово, настройки) — чтобы было видно, на чём и как учили, даже если набор поменяли.
+model Lora {
+    id   String  @id @default(uuid())
+    name String
+    note String?
+
+    status LoraStatus @default(TRAINING)
+
+    personaId String
+    persona   Persona @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+    // С какой базовой моделью реестра обучена: LoRA работает только с ней
+    baseModelId String
+    triggerWord String
+    // Программа обучения (пока одна — ai-toolkit)
+    trainer     String @default("ai-toolkit")
+
+    // Набор, на котором учили (может быть удалён), и снимок: какие фото с какими подписями
+    datasetId   String?
+    dataset     PersonaDataset? @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+    datasetName String
+    // [{ imageId, caption }] — порядок как в наборе
+    images      Json
+    imageCount  Int
+
+    // Снимок настроек обучения (train*) и проверочные промпты тестовых фото
+    config        Json
+    samplePrompts Json
+
+    // Задача «Обучение» (прогресс, ошибка, errorData, «Продолжить» — у неё)
+    taskId String?
+    task   Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+    // Задача в AI-Toolkit: id и имя (имя = папка результатов и префикс файлов, уникально)
+    jobId   String?
+    jobName String  @unique
+
+    totalSteps   Int
+    // Последний шаг, который видели у AI-Toolkit (для «остановлена на шаге N»)
+    lastStep     Int     @default(0)
+    // Почему упала / остановлена: текст для человека и сырая ошибка (сообщение AI-Toolkit, хвост лога)
+    error        String?
+    errorData    Json?
+    // Какой чекпоинт — «наша LoRA» (в генерации); null — последний (самый большой шаг)
+    selectedStep Int?
+    // Сила по умолчанию (0…2) — с ней LoRA добавляется в генерацию
+    strength     Float   @default(1)
+
+    checkpoints LoraCheckpoint[]
+    samples     LoraSample[]
+
+    createdAt  DateTime  @default(now())
+    finishedAt DateTime?
+    updatedAt  DateTime  @updatedAt
+
+    @@index([personaId])
+    @@index([datasetId])
+    @@index([taskId])
+    @@map("loras")
+}
+
+enum LoraStatus {
+    TRAINING  // учится (или ждёт в очереди)
+    READY     // готова — можно генерировать
+    FAILED    // обучение упало (чекпоинты, что успели, остаются; можно «Продолжить»)
+    CANCELLED // остановили (чекпоинты, что успели, остаются; можно «Продолжить»)
+}
+
+// Промежуточная LoRA на шаге N (последний шаг — итоговая)
+model LoraCheckpoint {
+    id String @id @default(uuid())
+
+    loraId String
+    lora   Lora   @relation(fields: [loraId], references: [id], onDelete: Cascade)
+
+    step Int
+    // Имя для ComfyUI (lora_name): путь внутри папки результатов AI-Toolkit — «{jobName}/{файл}»
+    file String
+    // Размер файла, байты
+    size Int?
+
+    createdAt DateTime @default(now())
+
+    @@unique([loraId, step])
+    @@index([loraId])
+    @@map("lora_checkpoints")
+}
+
+// Тестовое фото на шаге N по проверочному промпту (копия у нас — сетка «шаг × промпт»).
+// Шаги тестовых фото и чекпоинтов задаются отдельно — поэтому привязка к LoRA и шагу
+model LoraSample {
+    id String @id @default(uuid())
+
+    loraId String
+    lora   Lora   @relation(fields: [loraId], references: [id], onDelete: Cascade)
+
+    step        Int
+    // Номер проверочного промпта (samplePrompts LoRA)
+    promptIndex Int
+
+    imageId String @unique
+    image   Image  @relation("LoraSampleImage", fields: [imageId], references: [id], onDelete: Restrict)
+
+    createdAt DateTime @default(now())
+
+    @@unique([loraId, step, promptIndex])
+    @@index([loraId])
+    @@map("lora_samples")
+}

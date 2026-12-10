@@ -2,10 +2,7 @@
     "3": {
         "inputs": {
             "text": "blurry, low quality, deformed",
-            "clip": [
-                "7",
-                0
-            ]
+            "clip": ["7", 0]
         },
         "class_type": "CLIPTextEncode"
     },
@@ -25,14 +22,8 @@
     },
     "6": {
         "inputs": {
-            "samples": [
-                "10",
-                0
-            ],
-            "vae": [
-                "4",
-                0
-            ]
+            "samples": ["10", 0],
+            "vae": ["4", 0]
         },
         "class_type": "VAEDecode"
     },
@@ -46,10 +37,7 @@
     "8": {
         "inputs": {
             "text": "a woman sitting in a cafe by the window, natural light, photo",
-            "clip": [
-                "7",
-                0
-            ]
+            "clip": ["7", 0]
         },
         "class_type": "CLIPTextEncode"
     },
@@ -67,22 +55,10 @@
             "sampler_name": "res_multistep",
             "scheduler": "simple",
             "denoise": 1,
-            "model": [
-                "11",
-                0
-            ],
-            "positive": [
-                "8",
-                0
-            ],
-            "negative": [
-                "3",
-                0
-            ],
-            "latent_image": [
-                "5",
-                0
-            ]
+            "model": ["11", 0],
+            "positive": ["8", 0],
+            "negative": ["3", 0],
+            "latent_image": ["5", 0]
         },
         "class_type": "KSampler"
     },
@@ -90,20 +66,14 @@
         "inputs": {
             "shift": 3,
             "sampling": "flow",
-            "model": [
-                "9",
-                0
-            ]
+            "model": ["9", 0]
         },
         "class_type": "ModelSamplingAuraFlow"
     },
     "18": {
         "inputs": {
             "filename_prefix": "ComfyUI",
-            "images": [
-                "6",
-                0
-            ]
+            "images": ["6", 0]
         },
         "class_type": "SaveImage"
     }

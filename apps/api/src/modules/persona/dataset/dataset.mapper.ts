@@ -1,9 +1,12 @@
 import { Prisma } from "@/generated/prisma";
 import { mapImage } from "@/infrastructure/file/img/image.mapper";
 import {
+    AI_MODEL_SETTING_KEYS,
+    AiModelConfig,
     DatasetImageCaptionMetaDto,
     DatasetImageDto,
     DatasetImageGenerationDto,
+    GenerationLoraDto,
     PersonaDatasetDetailsDto,
     PersonaDatasetDto,
 } from "@myorg/shared/dto";
@@ -30,6 +33,18 @@ export type DatasetWithCover = Prisma.PersonaDatasetGetPayload<{
     include: typeof datasetInclude;
 }>;
 
+/** Снимок настроек модели из JSON: только известные ключи со скалярными значениями */
+export const parseConfig = (value: unknown): AiModelConfig => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(
+        Object.entries(value).filter(
+            ([key, v]) =>
+                (AI_MODEL_SETTING_KEYS as readonly string[]).includes(key) &&
+                ["string", "number", "boolean"].includes(typeof v),
+        ),
+    );
+};
+
 /** JSON параметров генерации из БД; старое/битое — null, ответ не падает */
 const parseGeneration = (value: unknown): DatasetImageGenerationDto | null => {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -55,8 +70,35 @@ const parseGeneration = (value: unknown): DatasetImageGenerationDto | null => {
                   (id): id is string => typeof id === "string",
               )
             : [],
+        config: parseConfig(g.config),
+        loras: parseLoras(g.loras),
     };
 };
+
+/** LoRA снимка генерации (битые записи пропускаем; у старых фото — пусто) */
+const parseLoras = (value: unknown): GenerationLoraDto[] =>
+    Array.isArray(value)
+        ? value.flatMap((v): GenerationLoraDto[] => {
+              const l = v as Partial<GenerationLoraDto> | null;
+              if (
+                  !l ||
+                  (l.kind !== "MODEL" && l.kind !== "PERSONA") ||
+                  typeof l.id !== "string" ||
+                  typeof l.file !== "string"
+              ) {
+                  return [];
+              }
+              return [
+                  {
+                      kind: l.kind,
+                      id: l.id,
+                      name: typeof l.name === "string" ? l.name : l.file,
+                      file: l.file,
+                      strength: Number(l.strength) || 0,
+                  },
+              ];
+          })
+        : [];
 
 /** captionMeta из БД → DTO (старое/битое — null) */
 const parseCaptionMeta = (
@@ -72,6 +114,7 @@ const parseCaptionMeta = (
         mode: m.mode === "prompt" ? "prompt" : "caption",
         taskId: typeof m.taskId === "string" ? m.taskId : "",
         at: m.at,
+        config: parseConfig(m.config),
     };
 };
 

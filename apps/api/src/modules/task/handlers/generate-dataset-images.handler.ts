@@ -1,6 +1,7 @@
+import { normalizeLoraFile } from "@/modules/ai-models/model-loras.service";
 import sharp from "sharp";
 import { randomInt } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@/generated/prisma";
 import { ComfyUiLostError } from "@/infrastructure/comfyui/comfyui.error";
 import { ComfyUiService } from "@/infrastructure/comfyui/comfyui.service";
@@ -11,11 +12,18 @@ import {
 import { ImageService } from "@/infrastructure/file/img/image.service";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { AiModelsService } from "@/modules/ai-models/ai-models.service";
+import {
+    assertModelConfig,
+    modelConfig,
+} from "@/modules/task/handlers/model-config.task";
+import { AiModelParamsService } from "@/modules/ai-models/ai-model-params.service";
 import { getModel } from "@/modules/ai-models/registry";
 import { ModelDefinition } from "@/modules/ai-models/registry/types";
 import {
     boundValues,
     buildWorkflow,
+    negativeWorks,
+    workflowFor,
 } from "@/modules/ai-models/registry/workflow";
 import {
     addDatasetImages,
@@ -29,7 +37,13 @@ import {
     TaskHandler,
 } from "@/modules/task/task.types";
 import {
+    asFailures,
     assertComfyOnline,
+    assertNodesInstalled,
+    ItemFailure,
+    itemFailure,
+    outputName,
+    setOutputName,
     connectionStage,
     toComfyTaskError,
     uploadDatasetImage,
@@ -53,6 +67,8 @@ export interface GenerateDatasetImagesResult {
     items: Record<number, string>;
     /** Фото, отправленное в ComfyUI, — чтобы после перезапуска API забрать его, а не делать заново */
     pending?: { index: number; seed: number; promptId: string };
+    /** Номер плитки → её ошибка (остальные фото делались дальше; «Продолжить» повторит их) */
+    failed?: Record<number, ItemFailure>;
 }
 
 /** result из БД → наш тип (старое/битое — null) */
@@ -69,6 +85,7 @@ const asResult = (value: unknown): GenerateDatasetImagesResult | null => {
             r.pending && typeof r.pending.promptId === "string"
                 ? r.pending
                 : undefined,
+        failed: asFailures(r.failed),
     };
 };
 
@@ -98,20 +115,71 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
 > {
     readonly type = "GENERATE_DATASET_IMAGES" as const;
     readonly paramsSchema = GenerateDatasetImagesTaskParamsSchema;
+    private readonly logger = new Logger(GenerateDatasetImagesHandler.name);
 
     constructor(
         private prisma: PrismaService,
         private image: ImageService,
         private comfy: ComfyUiService,
         private aiModels: AiModelsService,
+        private aiParams: AiModelParamsService,
     ) {}
+
+    /** Для проверки и снимка настроек модели (model-config.task.ts) */
+    private get configDeps() {
+        return { aiModels: this.aiModels, aiParams: this.aiParams };
+    }
 
     /** Продолжается после падения API: забирает фото, которое ComfyUI успел сделать */
     readonly resumable = true;
 
-    /** ComfyUI закрыт — задачу не создаём (форма, «Повторить», «Доделать» скажут сразу) */
-    assertCanStart(): Promise<void> {
-        return assertComfyOnline(this.comfy);
+    /**
+     * «Не плодить»: ComfyUI закрыт, снимок настроек больше не разрешён или версия весов
+     * не скачана — задачу не создаём (форма, «Повторить», «Доделать» скажут сразу)
+     */
+    async assertCanStart(
+        params: GenerateDatasetImagesTaskParams,
+    ): Promise<void> {
+        await assertComfyOnline(this.comfy);
+        await assertNodesInstalled(
+            this.comfy,
+            params.modelId,
+            (params.referenceIds?.length ?? 0) > 0
+                ? "IMAGE_EDIT"
+                : "TEXT_TO_IMAGE",
+        );
+        await assertModelConfig(this.configDeps, params.modelId, params.config);
+    }
+
+    /**
+     * Файлы выбранных LoRA → имена, как их отдаёт ComfyUI (сравниваем через «/»: на Windows
+     * он отдаёт «\\»). Файла нет — понятная ошибка с именами; ComfyUI не ответил — как есть
+     */
+    private async comfyLoras(
+        files: { file: string; strength: number; name: string }[],
+    ): Promise<{ name: string; strength: number }[]> {
+        if (files.length === 0) return [];
+        const listed = await this.comfy.listModels("loras").catch(() => null);
+        if (!listed) {
+            return files.map((f) => ({ name: f.file, strength: f.strength }));
+        }
+        const byNormal = new Map(listed.map((n) => [normalizeLoraFile(n), n]));
+        const missing = files.filter(
+            (f) => !byNormal.has(normalizeLoraFile(f.file)),
+        );
+        if (missing.length > 0) {
+            throw new TaskError("tasks.error.loraMissing", {
+                details: {
+                    loras: missing
+                        .map((f) => `${f.name} (${f.file})`)
+                        .join(", "),
+                },
+            });
+        }
+        return files.map((f) => ({
+            name: byNormal.get(normalizeLoraFile(f.file))!,
+            strength: f.strength,
+        }));
     }
 
     /** «Доделать N» — только несделанные фото (готовые и отменённые крестиком не повторяем) */
@@ -139,17 +207,24 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
         // «Дополнить»: новые фото той же персоны по её фото (модель правки по фото)
         const augment = (params.referenceIds?.length ?? 0) > 0;
         const model = await this.checkModel(params.modelId, augment);
+        // «Дополнить» — воркфлоу правки по фото, иначе — «фото по тексту» (у Klein — отдельный)
+        const capability = augment ? "IMAGE_EDIT" : "TEXT_TO_IMAGE";
+        // Настройки модели (шаги, CFG, версия весов…) — снимок, сделанный при создании задачи
+        const config = await modelConfig(this.configDeps, model, params.config);
         await waitComfyOnline(this.comfy, ctx);
         const fullPrompt = await this.composePrompt(ctx, model);
         // Референсы загружаем в ComfyUI один раз на запуск (после перезапуска API — снова)
         const references = augment
             ? await this.uploadReferences(params.referenceIds ?? [], ctx)
             : [];
+        // Выбранные LoRA: имена как их видит ComfyUI (на Windows — «папка\\файл»); нет файла — ошибка
+        const loras = await this.comfyLoras(params.loraFiles ?? []);
         const { width, height } = GENERATE_SIZES[params.size];
-        const steps = this.defaultSteps(model);
-        // Негатив — только если модель его учитывает; иначе в воркфлоу остаётся значение из файла
+        const steps = typeof config.steps === "number" ? config.steps : null;
+        // Негатив — только если воркфлоу его учитывает (вход есть и cfg > 1); иначе — как в файле
         const negativePrompt =
-            model.workflow?.supportsNegative && params.negativePrompt?.trim()
+            negativeWorks(model, capability, config) &&
+            params.negativePrompt?.trim()
                 ? params.negativePrompt.trim()
                 : null;
 
@@ -158,7 +233,10 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
             datasetId: params.datasetId,
             imageIds: [...(previous?.imageIds ?? [])],
             items: { ...(previous?.items ?? {}) },
+            // Ошибки прошлого запуска — фото повторяются заново (ошибка снимется, если получится)
+            failed: { ...(previous?.failed ?? {}) },
         };
+        const failed = result.failed!;
         const pending = previous?.pending ?? null;
         const total = params.count;
         const percent = (index: number, fraction: number) =>
@@ -183,8 +261,17 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
             // Своя отмена для плитки: крестик прерывает только её
             const item = new AbortController();
             const unsubscribe = ctx.onSkip((i) => i === index && item.abort());
+            const name = outputName(ctx.taskId, index);
             const options: ComfyRunOptions = {
                 signal: AbortSignal.any([signal, item.signal]),
+                // Наше имя картинки: ComfyUI забыл задание — найдём готовый файл по нему
+                output: name,
+                // id задания — в БД до отправки: упадёт исполнитель — новый заберёт готовое
+                beforeSubmit: (promptId) =>
+                    ctx.saveResult({
+                        ...result,
+                        pending: { index, seed, promptId },
+                    }),
                 onQueued: (promptId) =>
                     void ctx.saveResult({
                         ...result,
@@ -228,18 +315,24 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
                     }
                 }
                 run ??= await this.comfy.run(
-                    buildWorkflow(
-                        model,
-                        // У моделей правки нет размера (как у референса) — подставляем только привязанное
-                        boundValues(model, {
-                            prompt: fullPrompt,
-                            ...(negativePrompt && { negativePrompt }),
-                            width,
-                            height,
-                            seed,
-                            batchSize: 1,
-                        }),
-                        references,
+                    setOutputName(
+                        buildWorkflow(
+                            model,
+                            capability,
+                            // У моделей правки нет размера (как у референса) — подставляем только привязанное
+                            boundValues(model, capability, {
+                                prompt: fullPrompt,
+                                ...(negativePrompt && { negativePrompt }),
+                                width,
+                                height,
+                                seed,
+                                batchSize: 1,
+                            }),
+                            references,
+                            config,
+                            loras,
+                        ),
+                        name,
                     ),
                     options,
                 );
@@ -248,11 +341,25 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
                         details: { promptId: run.promptId },
                     });
                 }
-                buffer = await this.comfy.downloadImage(run.images[0], signal);
+                // Обрыв посреди скачивания — не ошибка фото: ждём ComfyUI и скачиваем снова
+                buffer = await this.comfy.downloadImageWait(
+                    run.images[0],
+                    options,
+                );
             } catch (error) {
                 if (signal.aborted) break; // «Отменить всё» — готовые остаются
                 if (ctx.isSkipped(index)) continue; // крестик на этой плитке
-                throw toComfyTaskError(this.comfy, error);
+                // Ошибка — только этого фото: запоминаем и делаем остальные
+                failed[index] = itemFailure(this.comfy, error, {
+                    index,
+                    seed,
+                    modelId: model.id,
+                });
+                this.logger.warn(
+                    `Photo ${index + 1}/${total} failed [${ctx.taskId}]: ${failed[index].error}`,
+                );
+                await ctx.saveResult(result);
+                continue;
             } finally {
                 unsubscribe();
             }
@@ -270,8 +377,19 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
                 steps,
                 taskId: ctx.taskId,
                 referenceIds: params.referenceIds ?? [],
+                config,
+                // С какими LoRA и силой (название — на момент запуска)
+                loras: (params.loraFiles ?? []).map((l) => ({
+                    kind: l.kind,
+                    id: l.id,
+                    name: l.name,
+                    file: l.file,
+                    strength: l.strength,
+                })),
             };
             const kind = augment ? "augmented" : "generated";
+            // Задачу забрал другой исполнитель — фото добавит он, иначе вышел бы дубль
+            await ctx.ensureOwned();
             const [saved] = await addDatasetImages(
                 this.prisma,
                 this.image,
@@ -290,10 +408,23 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
 
             result.imageIds.push(saved.id);
             result.items[index] = saved.id;
+            delete failed[index];
             await ctx.saveResult(result);
         }
 
-        // Ничего не сделано: отменили всё или убрали все фото крестиками — это отмена, не «готово»
+        // Остановили «Отменить всё» — что успели, остаётся (ошибки по фото не важны)
+        if (signal.aborted) {
+            if (result.imageIds.length === 0) throw new TaskCancelledError();
+            return result;
+        }
+        // Часть фото с ошибками — задача «ошибка» (причины — у плиток), «Продолжить» повторит их
+        const failedCount = Object.keys(failed).length;
+        if (failedCount > 0) {
+            throw new TaskError("tasks.error.someFailed", {
+                details: { failed: failedCount, done: result.imageIds.length },
+            });
+        }
+        // Ничего не сделано: убрали все фото крестиками — это отмена, не «готово»
         if (result.imageIds.length === 0) throw new TaskCancelledError();
         return result;
     }
@@ -301,7 +432,7 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
     // ── Private ───────────────────────────────────────────────────────────────
 
     /**
-     * Модель есть, подключена к ComfyUI, включена и запускается на этом железе.
+     * Модель есть, подключена к ComfyUI для этого действия и включена.
      * «Дополнить» — модель правки по фото (IMAGE_EDIT с референсами)
      */
     private async checkModel(
@@ -309,9 +440,9 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
         augment: boolean,
     ): Promise<ModelDefinition> {
         const model = getModel(modelId);
-        const connected = augment
-            ? !!model?.workflow?.references
-            : !!model?.workflow;
+        const connected =
+            !!model &&
+            !!workflowFor(model, augment ? "IMAGE_EDIT" : "TEXT_TO_IMAGE");
         if (
             !model ||
             !connected ||
@@ -348,7 +479,7 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
         const text = [params.prompt.trim(), passport]
             .filter(Boolean)
             .join(", ");
-        const spec = model.workflow?.references;
+        const spec = workflowFor(model, "IMAGE_EDIT")?.references;
         const count = params.referenceIds?.length ?? 0;
         if (!spec || count === 0) return text;
         const refs = Array.from({ length: count }, (_, i) => spec.token(i));
@@ -402,12 +533,5 @@ export class GenerateDatasetImagesHandler implements TaskHandler<
                 details: { datasetId, count, max: DATASET_MAX_IMAGES },
             });
         }
-    }
-
-    /** Шаги из воркфлоу модели — для записи «с чем сгенерировано» */
-    private defaultSteps(model: ModelDefinition): number | null {
-        const ref = model.workflow?.inputs.steps;
-        const value = ref && model.workflow?.api[ref.node]?.inputs[ref.input];
-        return typeof value === "number" ? value : null;
     }
 }

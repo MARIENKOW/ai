@@ -11,8 +11,24 @@ import {
     isRedisConnectionError,
     redisConnectionOptions,
 } from "@/infrastructure/queue/queue.utils";
-import { TASK_EVENTS_CHANNEL } from "@/modules/task/task.config";
+import {
+    TASK_EVENTS_CHANNEL,
+    TASK_SIGNALS_CHANNEL,
+} from "@/modules/task/task.config";
 import { taskInclude, TaskWithRelations } from "@/modules/task/task.mapper";
+
+/** Сигналы исполнителю (между процессами); см. TASK_SIGNALS_CHANNEL */
+export type TaskSignal =
+    | { kind: "wake" }
+    | { kind: "cancel"; taskId: string }
+    | { kind: "skip"; taskId: string; index: number }
+    | { kind: "probe"; taskId: string; replyTo: string }
+    | { kind: "probeReply"; replyTo: string; online: boolean | null };
+
+const isSignal = (v: unknown): v is TaskSignal =>
+    !!v &&
+    typeof v === "object" &&
+    typeof (v as { kind?: unknown }).kind === "string";
 
 /**
  * Живые обновления задач.
@@ -26,6 +42,7 @@ export class TaskEventsService implements OnModuleInit, OnModuleDestroy {
     private publisher!: Redis;
     private subscriber!: Redis;
     private readonly updates = new Subject<TaskWithRelations>();
+    private readonly signalListeners = new Set<(s: TaskSignal) => void>();
 
     constructor(private prisma: PrismaService) {}
 
@@ -43,10 +60,12 @@ export class TaskEventsService implements OnModuleInit, OnModuleDestroy {
         this.subscriber.on("error", onError);
 
         // ioredis сам переподписывается после переподключения
-        this.subscriber.subscribe(TASK_EVENTS_CHANNEL).catch(onError);
+        this.subscriber
+            .subscribe(TASK_EVENTS_CHANNEL, TASK_SIGNALS_CHANNEL)
+            .catch(onError);
         this.subscriber.on("message", (channel: string, message: string) => {
-            if (channel !== TASK_EVENTS_CHANNEL) return;
-            void this.handle(message);
+            if (channel === TASK_EVENTS_CHANNEL) void this.handle(message);
+            else if (channel === TASK_SIGNALS_CHANNEL) this.dispatch(message);
         });
     }
 
@@ -72,9 +91,48 @@ export class TaskEventsService implements OnModuleInit, OnModuleDestroy {
             });
     }
 
+    /**
+     * Сигнал исполнителю (в любом процессе, этот тоже получит). Потеря не страшна:
+     * всё нужное лежит в БД, исполнитель увидит это на ближайшем опросе или пульсе
+     */
+    signal(signal: TaskSignal): void {
+        this.publisher
+            ?.publish(TASK_SIGNALS_CHANNEL, JSON.stringify(signal))
+            .catch((e: Error) => {
+                if (!isRedisConnectionError(e)) {
+                    this.logger.warn(
+                        `Signal failed [${signal.kind}]: ${e.message}`,
+                    );
+                }
+            });
+    }
+
+    /** Подписка на сигналы; возвращает отписку */
+    onSignal(listener: (signal: TaskSignal) => void): () => void {
+        this.signalListeners.add(listener);
+        return () => this.signalListeners.delete(listener);
+    }
+
     /** Поток изменённых задач этого процесса (для SSE) */
     updates$(): Observable<TaskWithRelations> {
         return this.updates.asObservable();
+    }
+
+    private dispatch(message: string): void {
+        let signal: unknown;
+        try {
+            signal = JSON.parse(message);
+        } catch {
+            return;
+        }
+        if (!isSignal(signal)) return;
+        for (const listener of this.signalListeners) {
+            try {
+                listener(signal);
+            } catch (e) {
+                this.logger.warn(`Signal listener failed`, e as Error);
+            }
+        }
     }
 
     private async handle(message: string): Promise<void> {

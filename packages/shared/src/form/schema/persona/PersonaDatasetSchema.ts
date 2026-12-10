@@ -6,9 +6,11 @@ import {
     DESCRIBE_MODES,
     GENERATE_DEFAULT_SIZE,
     GENERATE_MAX_COUNT,
-    GENERATE_PROMPT_MAX_LENGTH,
+    GENERATE_MAX_LORAS,
     GENERATE_SIZE_KEYS,
 } from "../../constants";
+import { AiModelConfigSchema } from "../aiModel/AiModelSchema";
+import { LoraFileSchema, LoraPickSchema } from "../aiModel/ModelLoraSchema";
 
 export const CreatePersonaDatasetSchema = z.object({
     name: PersonaName,
@@ -54,29 +56,41 @@ export type UpdateDatasetImageDtoOutput = z.infer<
 
 /** «Сгенерировать» в набор: окно на фронте и тело запроса */
 export const GenerateDatasetImagesSchema = z.object({
-    prompt: z
-        .string()
-        .trim()
-        .min(1, "form.generate.promptRequired")
-        .max(GENERATE_PROMPT_MAX_LENGTH, "form.generate.promptTooLong"),
+    prompt: z.string().trim().min(1, "form.generate.promptRequired"),
     /** «Чего не надо» — учитывается только моделями с supportsNegative */
-    negativePrompt: z
-        .string()
-        .trim()
-        .max(GENERATE_PROMPT_MAX_LENGTH, "form.generate.promptTooLong")
-        .optional(),
+    negativePrompt: z.string().trim().optional(),
     count: z.coerce
         .number()
         .int()
         .min(1, "form.generate.countRange")
         .max(GENERATE_MAX_COUNT, "form.generate.countRange"),
     size: z.enum(GENERATE_SIZE_KEYS).default(GENERATE_DEFAULT_SIZE),
-    /** Добавить к промпту паспорт внешности персоны */
-    usePassport: z.boolean().default(true),
+    /** Добавить к промпту паспорт внешности персоны (по умолчанию — нет) */
+    usePassport: z.boolean().default(false),
     /** Куда класть: текущий набор (по умолчанию) или «Запас» */
     datasetId: z.uuid().optional(),
     /** Пусто — модель «по умолчанию» для фото по тексту */
     modelId: z.string().trim().min(1).optional(),
+    /**
+     * Снимок настроек модели — только у «Повторить» (то, с чем запускали).
+     * Обычно пусто: сервер берёт личные значения того, кто запускает
+     */
+    config: AiModelConfigSchema.optional(),
+    /**
+     * «Настроить» в форме: изменения только на этот запуск поверх личных значений.
+     * Закрытые суперадмином менять нельзя (сервер откажет полем settings.<ключ>)
+     */
+    settings: AiModelConfigSchema.optional(),
+    /** Выбранные LoRA (загруженные и обученные) с силой; пусто — без LoRA */
+    loras: z
+        .array(LoraPickSchema)
+        .max(GENERATE_MAX_LORAS, "form.generate.lorasMax")
+        .refine(
+            (list) =>
+                new Set(list.map((l) => `${l.kind}:${l.id}`)).size ===
+                list.length,
+        )
+        .default([]),
 });
 
 export type GenerateDatasetImagesDtoInput = z.input<
@@ -120,6 +134,13 @@ export const GenerateDatasetImagesTaskParamsSchema =
         datasetId: z.uuid(),
         modelId: z.string().min(1),
         referenceIds: ReferenceIds.optional(),
+        // Снимок настроек модели на момент создания (у старых задач нет — тогда «по умолчанию»)
+        config: AiModelConfigSchema.optional(),
+        /**
+         * Снимок выбранных LoRA на момент создания: файл и сила («Повторить» повторит так же,
+         * даже если у обученной LoRA потом выбрали другой чекпоинт)
+         */
+        loraFiles: z.array(LoraFileSchema).max(GENERATE_MAX_LORAS).optional(),
     });
 
 export type GenerateDatasetImagesTaskParams = z.infer<
@@ -170,6 +191,10 @@ export const DescribeDatasetImagesSchema = z.object({
     overwrite: z.boolean().default(false),
     /** Пусто — модель «по умолчанию» для подписей */
     modelId: z.string().trim().min(1).optional(),
+    /** Снимок настроек модели — только у «Повторить»; обычно пусто (личные значения) */
+    config: AiModelConfigSchema.optional(),
+    /** «Настроить» в форме: изменения только на этот запуск (см. GenerateDatasetImagesSchema) */
+    settings: AiModelConfigSchema.optional(),
 });
 
 export type DescribeDatasetImagesDtoInput = z.input<
@@ -184,6 +209,8 @@ export const DescribeDatasetImagesTaskParamsSchema =
     DescribeDatasetImagesSchema.extend({
         datasetId: z.uuid(),
         modelId: z.string().min(1),
+        // Снимок настроек модели на момент создания (у старых задач нет — тогда «по умолчанию»)
+        config: AiModelConfigSchema.optional(),
     });
 
 export type DescribeDatasetImagesTaskParams = z.infer<

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { TaskType } from "@myorg/shared/dto";
+import { RESUMABLE_TASK_TYPES, TaskType } from "@myorg/shared/dto";
 import { TaskHandler } from "@/modules/task/task.types";
 
 /** Токен списка обработчиков (собирается в task.module.ts) */
@@ -15,6 +15,15 @@ export class TaskHandlerRegistry {
             if (this.byType.has(handler.type)) {
                 throw new Error(
                     `Обработчик задач «${handler.type}» зарегистрирован дважды`,
+                );
+            }
+            // Интерфейс решает по RESUMABLE_TASK_TYPES — расходиться с обработчиком нельзя
+            if (
+                !!handler.resumable !==
+                RESUMABLE_TASK_TYPES.includes(handler.type)
+            ) {
+                throw new Error(
+                    `Обработчик «${handler.type}»: resumable не совпадает с RESUMABLE_TASK_TYPES`,
                 );
             }
             this.byType.set(handler.type, handler);

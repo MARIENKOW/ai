@@ -82,7 +82,14 @@ export class AuthAdminService {
 
         if (admin.status === "BLOCKED") {
             throw new ValidationException<LoginAdminDtoOutput>({
-                root: [{ message: this.i18n.t("pages.login.feedback.errors.blocked"), type: "error" }],
+                root: [
+                    {
+                        message: this.i18n.t(
+                            "pages.login.feedback.errors.blocked",
+                        ),
+                        type: "error",
+                    },
+                ],
             });
         }
 
@@ -114,7 +121,14 @@ export class AuthAdminService {
 
         if (admin.status === "BLOCKED") {
             throw new ValidationException({
-                root: [{ message: this.i18n.t("pages.login.feedback.errors.blocked"), type: "error" }],
+                root: [
+                    {
+                        message: this.i18n.t(
+                            "pages.login.feedback.errors.blocked",
+                        ),
+                        type: "error",
+                    },
+                ],
             });
         }
 
@@ -151,7 +165,14 @@ export class AuthAdminService {
 
         if (admin.status === "BLOCKED") {
             throw new ValidationException<ForgotPasswordAdminDtoOutput>({
-                root: [{ message: this.i18n.t("pages.login.feedback.errors.blocked"), type: "error" }],
+                root: [
+                    {
+                        message: this.i18n.t(
+                            "pages.login.feedback.errors.blocked",
+                        ),
+                        type: "error",
+                    },
+                ],
             });
         }
 

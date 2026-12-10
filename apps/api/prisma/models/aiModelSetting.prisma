@@ -1,9 +1,11 @@
 // Настройки базовых моделей из реестра. Сами модели описаны в коде —
 // здесь только то, чем суперадмин управляет из админки без деплоя.
 model AiModelSetting {
-    modelId   String   @id // id из реестра
-    enabled   Boolean  @default(false)
-    updatedAt DateTime @updatedAt
+    modelId       String   @id // id из реестра
+    enabled       Boolean  @default(false)
+    // Растёт при каждом сохранении «по умолчанию»/замков — защита от правки в двух окнах
+    paramsVersion Int      @default(0)
+    updatedAt     DateTime @updatedAt
 
     @@map("ai_model_settings")
 }
@@ -16,4 +18,61 @@ model AiModelDefault {
     updatedAt  DateTime @updatedAt
 
     @@map("ai_model_defaults")
+}
+
+// Значения настроек модели «по умолчанию» от SUPERADMIN и замки «админам менять нельзя».
+// Нет строки или null — как в реестре (registry/<id>/model.ts). key — из AI_MODEL_SETTING_KEYS.
+model AiModelParam {
+    modelId   String
+    key       String
+    value     Json?
+    locked    Boolean?
+    updatedAt DateTime @updatedAt
+
+    @@id([modelId, key])
+    @@map("ai_model_params")
+}
+
+// Личные значения настроек модели у каждого админа (и SUPERADMIN). Используются, только если
+// настройка не закрыта и значение подходит под границы реестра; иначе — «по умолчанию».
+model AiModelAdminParam {
+    adminId   String
+    modelId   String
+    key       String
+    value     Json
+    updatedAt DateTime @updatedAt
+
+    admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+    @@id([adminId, modelId, key])
+    @@index([modelId])
+    @@map("ai_model_admin_params")
+}
+
+// Версия весов модели со слотами (SUPERADMIN, вкладка «Версии весов» страницы модели):
+// файлы по слотам-загрузчикам шаблона модели (slots в коде) и свои стандартные значения
+// и границы настроек. У таких моделей все версии — здесь; у остальных — в коде (registry)
+model AiModelVersion {
+    id          String  @id @default(uuid())
+    modelId     String
+    // id версии в настройках и задачах (weights): «int8», «custom-xxxxxxxx»… — не меняется
+    key         String
+    label       String
+    description String?
+    // { model?, clip?, vae? } — имя файла в папке ComfyUI; нет слота — как у основной версии
+    files       Json
+    // Порядок в списке; первая — основная (по умолчанию в коде, её файлы — у пустых слотов)
+    position    Int     @default(0)
+    // { steps: { enabled?, default?, min?, max? }, … } — как settings у версии в реестре
+    settings    Json    @default("{}")
+    sourceUrl   String?
+    // Кто добавил (текст: админа могут удалить)
+    createdById String?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([modelId, key])
+    @@index([modelId])
+    @@map("ai_model_versions")
 }

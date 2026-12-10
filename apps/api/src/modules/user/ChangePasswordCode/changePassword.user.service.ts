@@ -91,7 +91,9 @@ export class ChangePasswordUserService {
     private calcPasswordChangeCooldown(user: User): { until: string } | null {
         const availableAt = this.getPasswordChangeAvailableAt(user);
         if (!availableAt) return null;
-        return availableAt > new Date() ? { until: availableAt.toISOString() } : null;
+        return availableAt > new Date()
+            ? { until: availableAt.toISOString() }
+            : null;
     }
 
     private checkPasswordChangeCooldown(user: User): void {
@@ -145,7 +147,9 @@ export class ChangePasswordUserService {
                 withoutPassword,
                 pending: null,
                 cooldown: null,
-                blocked: { until: this.getBlockedUntil(token.blockedAt).toISOString() },
+                blocked: {
+                    until: this.getBlockedUntil(token.blockedAt).toISOString(),
+                },
             };
         }
 
@@ -200,7 +204,9 @@ export class ChangePasswordUserService {
             cooldownUntil:
                 token.resendCount >= this.cfg.maxResends
                     ? null
-                    : new Date(Date.now() + this.cfg.resendCooldown).toISOString(),
+                    : new Date(
+                          Date.now() + this.cfg.resendCooldown,
+                      ).toISOString(),
         };
     }
 
@@ -229,7 +235,9 @@ export class ChangePasswordUserService {
             cooldownUntil:
                 token.resendCount >= this.cfg.maxResends
                     ? null
-                    : new Date(Date.now() + this.cfg.resendCooldown).toISOString(),
+                    : new Date(
+                          Date.now() + this.cfg.resendCooldown,
+                      ).toISOString(),
         };
     }
 
@@ -409,7 +417,9 @@ export class ChangePasswordUserService {
             cooldownUntil:
                 token.resendCount + 1 >= this.cfg.maxResends
                     ? null
-                    : new Date(Date.now() + this.cfg.resendCooldown).toISOString(),
+                    : new Date(
+                          Date.now() + this.cfg.resendCooldown,
+                      ).toISOString(),
         };
     }
 
@@ -458,8 +468,11 @@ export class ChangePasswordUserService {
     private calcResendCooldown(token: ChangePasswordCodeUser): string | null {
         if (token.resendCount >= this.cfg.maxResends) return null;
 
-        const cooldownEnd = (token.lastResendAt?.getTime() ?? 0) + this.cfg.resendCooldown;
-        return cooldownEnd > Date.now() ? new Date(cooldownEnd).toISOString() : null;
+        const cooldownEnd =
+            (token.lastResendAt?.getTime() ?? 0) + this.cfg.resendCooldown;
+        return cooldownEnd > Date.now()
+            ? new Date(cooldownEnd).toISOString()
+            : null;
     }
 
     private async createToken(

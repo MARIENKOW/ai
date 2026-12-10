@@ -1,6 +1,17 @@
+import { AiModelConfig } from "./AiModelDto";
 import { ImageDto } from "./ImageDto";
 
 export type DatasetImageSource = "UPLOAD" | "GENERATED" | "AUGMENTED";
+
+/** LoRA, с которой сделано фото: загруженная (MODEL) или обученная персоны (PERSONA) */
+export interface GenerationLoraDto {
+    kind: "MODEL" | "PERSONA";
+    id: string;
+    name: string;
+    /** Файл в ComfyUI (у обученной — выбранный чекпоинт) */
+    file: string;
+    strength: number;
+}
 
 /** Параметры, с которыми фото сгенерировано */
 export interface DatasetImageGenerationDto {
@@ -18,6 +29,10 @@ export interface DatasetImageGenerationDto {
     taskId: string;
     /** «Дополнить»: по каким фото набора сделано (иначе пусто) */
     referenceIds: string[];
+    /** Настройки модели, с которыми сделано (версия весов, шаги, CFG…); у старых фото — пусто */
+    config: AiModelConfig;
+    /** LoRA, с которыми сделано (пусто — без LoRA) */
+    loras: GenerationLoraDto[];
 }
 
 /** Подпись сделана автоматически («Описать фото» с сохранением); ручная правка это снимает */
@@ -27,6 +42,8 @@ export interface DatasetImageCaptionMetaDto {
     taskId: string;
     /** ISO-дата */
     at: string;
+    /** Настройки модели, с которыми сделана подпись; у старых — пусто */
+    config: AiModelConfig;
 }
 
 export interface DatasetImageDto {

@@ -22,6 +22,8 @@ import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 import { snackbarWarning } from "@/utils/snackbar/snackbar.warning";
 import { snackbarError } from "@/utils/snackbar/snackbar.error";
 import { useTaskCache } from "@/hooks/tanstack/useTasks";
+import { showModelSettingsError } from "@/components/aiModels/modelSettingsError";
+import { useModelSettingsPush } from "@/components/aiModels/useModelSettingsPush";
 
 const service = new DatasetService($apiAdminClient);
 
@@ -29,7 +31,10 @@ const isConflict = (error: unknown) =>
     !!isApiErrorResponse(error) &&
     (error as { status: number }).status === HTTP_STATUSES.Conflict.status;
 
-/** Набор занят генерацией (409 dataset.generating) — предупреждение, иначе общая обработка */
+/**
+ * Набор занят (409): генерацией (dataset.generating) или обучением LoRA, которое ещё
+ * не забрало фото (dataset.training) — предупреждение, иначе общая обработка
+ */
 function handleDatasetError(
     error: unknown,
     t: Parameters<typeof errorHandler>[0]["t"],
@@ -39,6 +44,13 @@ function handleDatasetError(
         (error as { message?: string }).message === "dataset.generating"
     ) {
         snackbarWarning(t("pages.admin.personas.photos.generate.busy"));
+        return;
+    }
+    if (
+        isConflict(error) &&
+        (error as { message?: string }).message === "dataset.training"
+    ) {
+        snackbarWarning(t("pages.admin.personas.photos.trainingBusy"));
         return;
     }
     errorHandler({ error, t });
@@ -304,6 +316,7 @@ export function updateDataset(
  */
 export function useRepeatGeneration() {
     const t = useTranslations();
+    const openSettings = useModelSettingsPush();
     const { syncAll } = useTaskCache();
 
     return useMutation({
@@ -326,11 +339,25 @@ export function useRepeatGeneration() {
                       datasetId: body.datasetId,
                       modelId: body.modelId,
                       referenceIds: body.referenceIds,
+                      // Снимок настроек: изменились — сервер откажет со списком
+                      config: body.config,
+                      // Те же LoRA с той же силой (файл — по текущему выбору чекпоинта)
+                      loras: body.loras ?? [],
                   })
                 : generateDatasetImages(personaId, body.datasetId, body),
         onSuccess: () =>
             snackbarSuccess(t("pages.admin.personas.photos.generate.started")),
         onError: (error) => {
+            // Изменились настройки модели / версия весов не скачана — с кнопкой «Открыть настройки»
+            if (
+                showModelSettingsError(
+                    error,
+                    t("pages.admin.aiModels.params.openSettings"),
+                    openSettings,
+                )
+            ) {
+                return;
+            }
             // Ошибка поля формы (набор заполнен, нет модели) — тоже показываем
             const field = isApiErrorResponse(error)
                 ? Object.values(

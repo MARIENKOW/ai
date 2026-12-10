@@ -17,7 +17,8 @@ export interface PersonaDto {
     /** Заполняется только для SUPERADMIN; админ про владельцев не знает */
     owner: PersonaOwnerDto | null;
     datasetCount: number;
-    modelCount: number;
+    /** Сколько LoRA (обученных и учащихся) */
+    loraCount: number;
     createdAt: string;
     updatedAt: string;
 }

@@ -6,6 +6,7 @@ import { alpha } from "@mui/material/styles";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CloseIcon from "@mui/icons-material/Close";
 import ReplayIcon from "@mui/icons-material/Replay";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import StopCircleOutlinedIcon from "@mui/icons-material/StopCircleOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
@@ -23,6 +24,7 @@ import { formatDuration, smartDate } from "@myorg/shared/utils";
 import { UploadTrigger } from "@/components/features/Uploader/UploadTrigger";
 import { StyledDrawer } from "@/components/ui/StyledDrawer";
 import { StyledPaper } from "@/components/ui/StyledPaper";
+import { StyledChip } from "@/components/ui/StyledChip";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledIconButton } from "@/components/ui/StyledIconButton";
@@ -44,15 +46,16 @@ import {
     useCancelTask,
     useCheckTask,
     useProbeTask,
-    useRetryTask,
+    useResumeTask,
     useSkipTaskItem,
+    useTaskWorkers,
 } from "@/hooks/tanstack/useTasks";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useNow } from "@/hooks/useNow";
 import { useRepeatGeneration } from "@/hooks/tanstack/useDatasetMutations";
 import { snackbarInfo } from "@/utils/snackbar/snackbar.info";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
-import { RETRYABLE_TASK_STATUSES, TaskDto } from "@myorg/shared/dto";
+import { TaskDto } from "@myorg/shared/dto";
 
 const DRAWER_WIDTH = 380;
 /** Шторку открывает ссылка из уведомления: …?generation=open / …?captioning=open */
@@ -129,6 +132,9 @@ export function DatasetGenerations({
         }
     };
 
+    // Нет ни одного живого исполнителя — задачи ждут его запуска (говорим прямо)
+    const workers = useTaskWorkers(generations.some((g) => g.active)).data;
+
     if (generations.length === 0) return null;
 
     const active = generations.filter((g) => g.active);
@@ -146,13 +152,7 @@ export function DatasetGenerations({
     const progressed = sum((g) => g.done + g.currentFraction, active);
     const activeTotal = sum((g) => g.total, active);
     const left = active
-        .map((g) =>
-            estimateLeftSec(
-                g,
-                now,
-                modelOf(models?.models, g.modelId)?.resources.secondsPerImage,
-            ),
-        )
+        .map((g) => estimateLeftSec(g, now))
         .filter((s): s is number => s !== null);
     const leftSec = left.length ? Math.max(...left) : null;
 
@@ -163,55 +163,60 @@ export function DatasetGenerations({
 
     // Процесс генерации пропал (перезапуск сервера) — жёлтым, с отсчётом до продолжения
     const lost = active.map((g) => lostProcess(g, now)).find((l) => l !== null);
+    const noWorker = busy && workers?.online === false;
 
     const tone =
-        engineWait || lost
+        engineWait || lost || noWorker
             ? "warning"
             : busy
               ? "info"
               : failed > 0 || interrupted
                 ? "error"
                 : "success";
-    const title = lost
-        ? t("pages.admin.personas.photos.generate.trigger.lost")
-        : engineWait
-          ? t("pages.admin.personas.photos.generate.trigger.waiting")
-          : busy
-            ? tb(batchKey(kind, "trigger.busy"), {
-                  done: sum((g) => g.done, active),
-                  total: activeTotal,
-              })
-            : failed > 0 || interrupted
-              ? tb(batchKey(kind, "trigger.partial"), {
-                    done,
-                    total,
-                })
-              : tb(batchKey(kind, "trigger.done"), {
-                    done,
-                });
-    const subtitle = lost
-        ? lost.autoInSec > 0
-            ? t("pages.admin.personas.photos.generate.lost.autoIn", {
-                  seconds: lost.autoInSec,
-              })
-            : t("pages.admin.personas.photos.generate.lost.soon")
-        : engineWait
-          ? engineWaitText(t, engineWait, now)
-          : active.some((g) => g.resuming)
-            ? t("pages.admin.personas.photos.generate.queue.resuming")
+    const title = noWorker
+        ? t("pages.admin.personas.photos.generate.noWorker.title")
+        : lost
+          ? t("pages.admin.personas.photos.generate.trigger.lost")
+          : engineWait
+            ? t("pages.admin.personas.photos.generate.trigger.waiting")
             : busy
-              ? leftSec && leftSec > 0
-                  ? t("pages.admin.personas.photos.generate.bar.eta", {
-                        time: duration(leftSec, locale),
-                    })
-                  : t(
-                        active.every((g) => g.task.status === "QUEUED")
-                            ? "pages.admin.personas.photos.generate.bar.queued"
-                            : "pages.admin.personas.photos.generate.bar.preparing",
-                    )
+              ? tb(batchKey(kind, "trigger.busy"), {
+                    done: sum((g) => g.done, active),
+                    total: activeTotal,
+                })
               : failed > 0 || interrupted
-                ? t("pages.admin.personas.photos.generate.trigger.failedHint")
-                : t("uploader.summaryOpenHint");
+                ? tb(batchKey(kind, "trigger.partial"), {
+                      done,
+                      total,
+                  })
+                : tb(batchKey(kind, "trigger.done"), {
+                      done,
+                  });
+    const subtitle = noWorker
+        ? t("pages.admin.personas.photos.generate.noWorker.short")
+        : lost
+          ? lost.autoInSec > 0
+              ? t("pages.admin.personas.photos.generate.lost.autoIn", {
+                    seconds: lost.autoInSec,
+                })
+              : t("pages.admin.personas.photos.generate.lost.soon")
+          : engineWait
+            ? engineWaitText(t, engineWait, now)
+            : active.some((g) => g.resuming)
+              ? t("pages.admin.personas.photos.generate.queue.resuming")
+              : busy
+                ? leftSec && leftSec > 0
+                    ? t("pages.admin.personas.photos.generate.bar.eta", {
+                          time: duration(leftSec, locale),
+                      })
+                    : t(
+                          active.every((g) => g.task.status === "QUEUED")
+                              ? "pages.admin.personas.photos.generate.bar.queued"
+                              : "pages.admin.personas.photos.generate.bar.preparing",
+                      )
+                : failed > 0 || interrupted
+                  ? t("pages.admin.personas.photos.generate.trigger.failedHint")
+                  : t("uploader.summaryOpenHint");
 
     return (
         <Box>
@@ -309,12 +314,7 @@ export function DatasetGenerations({
                             key={g.task.id}
                             generation={g}
                             model={modelOf(models?.models, g.modelId)}
-                            leftSec={estimateLeftSec(
-                                g,
-                                now,
-                                modelOf(models?.models, g.modelId)?.resources
-                                    .secondsPerImage,
-                            )}
+                            leftSec={estimateLeftSec(g, now)}
                             onOpenImage={(id) => {
                                 setOpen(false);
                                 onOpenImage(id);
@@ -343,7 +343,7 @@ function GenerationCard({
     const tb = t as unknown as LooseT;
     const locale = useLocale() as AvailableLanguage;
     const cancel = useCancelTask();
-    const retry = useRetryTask();
+    const resume = useResumeTask();
     const skip = useSkipTaskItem();
     const check = useCheckTask();
     const probe = useProbeTask();
@@ -361,8 +361,16 @@ function GenerationCard({
     const value =
         g.total > 0 ? ((g.done + g.currentFraction) / g.total) * 100 : 0;
     const lost = lostProcess(g, now);
+    // Ни одного живого исполнителя: задача не «зависла», а ждёт его запуска — так и пишем
+    const workers = useTaskWorkers(g.active).data;
+    const noWorker = g.active && workers?.online === false;
+    // Сколько задач в очереди перед этой (своих и чужих)
+    const queueAhead =
+        task.status === "QUEUED" && workers
+            ? Math.max(0, workers.queue.indexOf(task.id))
+            : 0;
     const tone =
-        g.engineWait || lost
+        g.engineWait || lost || noWorker
             ? "warning"
             : g.active
               ? "info"
@@ -374,11 +382,8 @@ function GenerationCard({
                   ? "warning"
                   : "success";
 
-    const canRetryMissing =
-        !g.active &&
-        RETRYABLE_TASK_STATUSES.includes(task.status) &&
-        g.retryCount > 0 &&
-        g.retryCount < g.repeatCount;
+    // «Продолжить» ту же задачу: готовые остаются, делаются только несделанные
+    const canResume = !g.active && task.canResume && g.retryCount > 0;
     const repeatBody = repeatParams(task);
     const canRepeat = !g.active && !!task.persona && !!repeatBody;
 
@@ -423,36 +428,51 @@ function GenerationCard({
               ),
               { done: g.done, total: g.total },
           );
-    const status = g.engineWait
-        ? `${t("pages.admin.personas.photos.generate.queue.waiting")} · ${engineWaitText(t, g.engineWait, now)}`
-        : g.resuming
-          ? t("pages.admin.personas.photos.generate.queue.resuming")
-          : g.active
-            ? preparing
+    const status = noWorker
+        ? t("pages.admin.personas.photos.generate.noWorker.title")
+        : g.engineWait
+          ? `${t("pages.admin.personas.photos.generate.queue.waiting")} · ${engineWaitText(t, g.engineWait, now)}`
+          : g.resuming
+            ? t("pages.admin.personas.photos.generate.queue.resuming")
+            : g.active
+              ? preparing
+                  ? task.status === "QUEUED" && queueAhead > 0
+                      ? t(
+                            "pages.admin.personas.photos.generate.bar.queuedAhead",
+                            {
+                                count: queueAhead,
+                            },
+                        )
+                      : t(
+                            task.status === "QUEUED"
+                                ? "pages.admin.personas.photos.generate.bar.queued"
+                                : "pages.admin.personas.photos.generate.bar.preparing",
+                        )
+                  : [
+                        tb(batchKey(g.kind, "bar.progress"), {
+                            done: g.done,
+                            total: g.total,
+                        }),
+                        leftSec && leftSec > 0
+                            ? t(
+                                  "pages.admin.personas.photos.generate.bar.eta",
+                                  {
+                                      time: duration(leftSec, locale),
+                                  },
+                              )
+                            : null,
+                    ]
+                        .filter(Boolean)
+                        .join(" · ")
+              : g.cancelledItems > 0
                 ? t(
-                      task.status === "QUEUED"
-                          ? "pages.admin.personas.photos.generate.bar.queued"
-                          : "pages.admin.personas.photos.generate.bar.preparing",
+                      "pages.admin.personas.photos.generate.queue.withCancelled",
+                      {
+                          status: finishedStatus,
+                          count: g.cancelledItems,
+                      },
                   )
-                : [
-                      tb(batchKey(g.kind, "bar.progress"), {
-                          done: g.done,
-                          total: g.total,
-                      }),
-                      leftSec && leftSec > 0
-                          ? t("pages.admin.personas.photos.generate.bar.eta", {
-                                time: duration(leftSec, locale),
-                            })
-                          : null,
-                  ]
-                      .filter(Boolean)
-                      .join(" · ")
-            : g.cancelledItems > 0
-              ? t("pages.admin.personas.photos.generate.queue.withCancelled", {
-                    status: finishedStatus,
-                    count: g.cancelledItems,
-                })
-              : finishedStatus;
+                : finishedStatus;
 
     return (
         <Box display="flex" flexDirection="column" gap={1}>
@@ -504,6 +524,18 @@ function GenerationCard({
                         .filter(Boolean)
                         .join(" · ")}
                 </StyledTypography>
+                {g.loras.length > 0 && (
+                    <Box display="flex" gap={0.5} flexWrap="wrap">
+                        {g.loras.map((l) => (
+                            <StyledChip
+                                key={l.name}
+                                size="small"
+                                variant="outlined"
+                                label={`${l.name} · ${l.strength.toFixed(2)}`}
+                            />
+                        ))}
+                    </Box>
+                )}
                 <ClientDate
                     date={task.createdAt}
                     variant="caption"
@@ -537,7 +569,50 @@ function GenerationCard({
                     />
                 )}
 
-                {lost && (
+                {/* Нет живого исполнителя — задачи ждут его; когда появится, продолжат сами */}
+                {noWorker && (
+                    <Box
+                        sx={(theme) => ({
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 0.5,
+                            px: 1,
+                            py: 0.75,
+                            borderRadius: 1.5,
+                            bgcolor: alpha(theme.palette.warning.main, 0.08),
+                        })}
+                    >
+                        <StyledTypography
+                            variant="caption"
+                            color="text.secondary"
+                            lineHeight={1.4}
+                        >
+                            {t(
+                                "pages.admin.personas.photos.generate.noWorker.hint",
+                            )}
+                        </StyledTypography>
+                        {workers?.lastSeenAt && (
+                            <ClientDate
+                                date={workers.lastSeenAt}
+                                variant="caption"
+                                color="text.disabled"
+                                format={(d, l) =>
+                                    t(
+                                        "pages.admin.personas.photos.generate.noWorker.lastSeen",
+                                        {
+                                            time: smartDate({
+                                                date: d,
+                                                locale: l,
+                                            }),
+                                        },
+                                    )
+                                }
+                            />
+                        )}
+                    </Box>
+                )}
+
+                {lost && !noWorker && (
                     <Box
                         sx={(theme) => ({
                             display: "flex",
@@ -691,20 +766,27 @@ function GenerationCard({
                             )}
                         </StyledButton>
                     )}
-                    {/* «Доделать N» — только несделанные; если это все фото — хватит «Повторить» */}
-                    {canRetryMissing && (
-                        <StyledButton
-                            size="small"
-                            variant="contained"
-                            startIcon={<ReplayIcon />}
-                            onClick={() => retry.mutate(task.id)}
-                            loading={retry.isPending}
-                        >
-                            {t(
-                                "pages.admin.personas.photos.generate.queue.retryMissing",
+                    {/* «Продолжить» эту же задачу: готовые фото остаются, доделываются несделанные */}
+                    {canResume && (
+                        <StyledTooltip
+                            title={t(
+                                "pages.admin.personas.photos.generate.queue.resumeHint",
                                 { count: g.retryCount },
                             )}
-                        </StyledButton>
+                        >
+                            <StyledButton
+                                size="small"
+                                variant="contained"
+                                startIcon={<PlayArrowIcon />}
+                                onClick={() => resume.mutate(task.id)}
+                                loading={resume.isPending}
+                            >
+                                {t(
+                                    "pages.admin.personas.photos.generate.queue.resume",
+                                    { count: g.retryCount },
+                                )}
+                            </StyledButton>
+                        </StyledTooltip>
                     )}
                     {/* «Повторить» — всё заново с тем же промптом (новые seed) */}
                     {canRepeat && (
@@ -716,9 +798,7 @@ function GenerationCard({
                         >
                             <StyledButton
                                 size="small"
-                                variant={
-                                    canRetryMissing ? "outlined" : "contained"
-                                }
+                                variant={canResume ? "outlined" : "contained"}
                                 startIcon={<ReplayIcon />}
                                 onClick={handleRepeat}
                                 loading={repeat.isPending}

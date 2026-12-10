@@ -105,8 +105,11 @@ export class SessionUserService {
         const sessionData = await this.findById(payload.sessionId);
         if (!sessionData) throw new UnauthorizedException();
 
-        const user = await this.prisma.user.findUnique({ where: { id: sessionData.userId } });
-        if (!user || user.status !== "ACTIVE") throw new UnauthorizedException();
+        const user = await this.prisma.user.findUnique({
+            where: { id: sessionData.userId },
+        });
+        if (!user || user.status !== "ACTIVE")
+            throw new UnauthorizedException();
 
         // Проверяем текущий токен
         const isValid = this.hash.verifySha256(
@@ -171,7 +174,9 @@ export class SessionUserService {
             data: {
                 userId,
                 id,
-                expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_EXPIRES * 1000),
+                expiresAt: new Date(
+                    Date.now() + this.REFRESH_TOKEN_EXPIRES * 1000,
+                ),
                 refreshTokenHash,
                 ip: this.requestContext.ip,
                 userAgent: this.requestContext.userAgent,

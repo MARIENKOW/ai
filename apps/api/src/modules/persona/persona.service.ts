@@ -44,6 +44,7 @@ export interface PersonaListQuery {
     ownerId?: string;
 }
 
+import { LoraService } from "@/modules/persona/lora/lora.service";
 @Injectable()
 export class PersonaService {
     private readonly logger = new Logger(PersonaService.name);
@@ -52,6 +53,7 @@ export class PersonaService {
         private prisma: PrismaService,
         private image: ImageService,
         private tasks: TaskService,
+        private loras: LoraService,
     ) {}
 
     // ── Read ──────────────────────────────────────────────────────────────────
@@ -139,7 +141,9 @@ export class PersonaService {
         if (await this.tasks.hasActiveForPersona(id)) {
             throw new ConflictException("persona.activeTasks");
         }
-        await this.deletePersonas([id]);
+        // LoRA: не учатся, и AI-Toolkit на связи — иначе файлы LoRA остались бы без хозяина
+        await this.loras.assertCanRemove({ personaId: id });
+        await this.deletePersonas([id], true);
     }
 
     /**
@@ -153,7 +157,10 @@ export class PersonaService {
             where: { ownerId },
             select: { id: true },
         });
-        await this.deletePersonas(personas.map((p) => p.id));
+        await this.deletePersonas(
+            personas.map((p) => p.id),
+            false,
+        );
     }
 
     // ── Avatar ────────────────────────────────────────────────────────────────
@@ -261,9 +268,16 @@ export class PersonaService {
      * сначала собираем картинки, потом одной транзакцией удаляем строки,
      * потом файлы (ошибка с файлом только логируется — записи уже удалены).
      */
-    private async deletePersonas(ids: string[]): Promise<void> {
+    /** strict — AI-Toolkit не отвечает → ошибка (при удалении аккаунта — только лог) */
+    private async deletePersonas(
+        ids: string[],
+        strict: boolean,
+    ): Promise<void> {
         if (ids.length === 0) return;
         const byPersona = { personaId: { in: ids } };
+
+        // LoRA: файлы в AI-Toolkit, тестовые фото, записи
+        await this.loras.remove(byPersona, strict);
 
         const [personas, datasetImages] = await Promise.all([
             this.prisma.persona.findMany({
@@ -292,7 +306,6 @@ export class PersonaService {
                 where: { dataset: byPersona },
             }),
             this.prisma.personaDataset.deleteMany({ where: byPersona }),
-            this.prisma.personaModel.deleteMany({ where: byPersona }),
             this.prisma.persona.deleteMany({ where: { id: { in: ids } } }),
             this.prisma.image.deleteMany({ where: { id: { in: imageIds } } }),
         ]);

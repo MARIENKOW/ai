@@ -204,7 +204,10 @@ export class UserService {
             await this.image
                 .delete(user.avatarId)
                 .catch((e) =>
-                    this.logger.warn(`Failed to delete avatar on account deletion: ${user.avatarId}`, e),
+                    this.logger.warn(
+                        `Failed to delete avatar on account deletion: ${user.avatarId}`,
+                        e,
+                    ),
                 );
         }
         await this.prisma.user.delete({ where: { id } });

@@ -112,7 +112,6 @@ export function DatasetPanel({
         setAugmentRefs(refs);
         setGenerateOpen(true);
     };
-    const reserveSet = datasets.find((d) => d.kind === "RESERVE");
 
     const handleEdit = () => {
         setAnchor(null);
@@ -257,7 +256,6 @@ export function DatasetPanel({
                 personaId={personaId}
                 open={generateOpen}
                 dataset={data ?? summary}
-                reserve={reserveSet}
                 initialPrompt={generatePrompt}
                 references={augmentRefs}
                 onClose={() => setGenerateOpen(false)}

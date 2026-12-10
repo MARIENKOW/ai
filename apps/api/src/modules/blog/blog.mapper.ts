@@ -17,5 +17,3 @@ export const mapBlog = (blog: BlogWithImage): BlogDto => ({
     createdAt: blog.createdAt.toISOString(),
     updatedAt: blog.updatedAt.toISOString(),
 });
-
-

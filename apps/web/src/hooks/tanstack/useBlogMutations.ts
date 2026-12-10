@@ -45,13 +45,15 @@ export function useSetMainBlog() {
     const { cancel, sync } = useBlogListCache();
 
     return useMutation({
-        mutationFn: (blogId: string) => service.setMain(blogId).then((r) => r.data),
+        mutationFn: (blogId: string) =>
+            service.setMain(blogId).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             snackbarSuccess(
-                t(updated.isMain
-                    ? "pages.admin.blog.feedback.setMain"
-                    : "pages.admin.blog.feedback.unsetMain",
+                t(
+                    updated.isMain
+                        ? "pages.admin.blog.feedback.setMain"
+                        : "pages.admin.blog.feedback.unsetMain",
                 ),
             );
         },
@@ -65,14 +67,16 @@ export function useToggleImportantBlog() {
     const { cancel, update, sync } = useBlogListCache();
 
     return useMutation({
-        mutationFn: (blogId: string) => service.setImportant(blogId).then((r) => r.data),
+        mutationFn: (blogId: string) =>
+            service.setImportant(blogId).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             update(() => updated, updated.id);
             snackbarSuccess(
-                t(updated.isImportant
-                    ? "pages.admin.blog.feedback.setImportant"
-                    : "pages.admin.blog.feedback.unsetImportant",
+                t(
+                    updated.isImportant
+                        ? "pages.admin.blog.feedback.setImportant"
+                        : "pages.admin.blog.feedback.unsetImportant",
                 ),
             );
         },
@@ -86,14 +90,16 @@ export function useToggleShortBlog() {
     const { cancel, update, sync } = useBlogListCache();
 
     return useMutation({
-        mutationFn: (blogId: string) => service.setShort(blogId).then((r) => r.data),
+        mutationFn: (blogId: string) =>
+            service.setShort(blogId).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             update(() => updated, updated.id);
             snackbarSuccess(
-                t(updated.isShort
-                    ? "pages.admin.blog.feedback.setShort"
-                    : "pages.admin.blog.feedback.unsetShort",
+                t(
+                    updated.isShort
+                        ? "pages.admin.blog.feedback.setShort"
+                        : "pages.admin.blog.feedback.unsetShort",
                 ),
             );
         },

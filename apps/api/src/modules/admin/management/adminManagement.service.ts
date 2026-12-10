@@ -1,7 +1,11 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { AdminService } from "@/modules/admin/admin.service";
-import { AdminManagementDto, PagedResult, SessionAdminViewDto } from "@myorg/shared/dto";
+import {
+    AdminManagementDto,
+    PagedResult,
+    SessionAdminViewDto,
+} from "@myorg/shared/dto";
 import { mapImage } from "@/infrastructure/file/img/image.mapper";
 import { mapSessionAdminView } from "@/modules/auth/admin/session/session.admin.mapper";
 import { Prisma } from "@/generated/prisma";
@@ -56,9 +60,9 @@ export class AdminManagementService {
         query: string = "",
     ): Promise<PagedResult<AdminManagementDto>> {
         const q = query.trim();
-        const validSortBy = (["createdAt", "lastLoginAt", "lastSeenAt"] as const).includes(
-            sortBy as "createdAt" | "lastLoginAt" | "lastSeenAt",
-        )
+        const validSortBy = (
+            ["createdAt", "lastLoginAt", "lastSeenAt"] as const
+        ).includes(sortBy as "createdAt" | "lastLoginAt" | "lastSeenAt")
             ? (sortBy as "createdAt" | "lastLoginAt" | "lastSeenAt")
             : "createdAt";
 
@@ -133,7 +137,8 @@ export class AdminManagementService {
             where: { id: sessionId },
             include: { admin: { select: { role: true } } },
         });
-        if (!session || session.admin.role !== "ADMIN") throw new NotFoundException();
+        if (!session || session.admin.role !== "ADMIN")
+            throw new NotFoundException();
         await this.prisma.sessionAdmin.delete({ where: { id: sessionId } });
     }
 
@@ -142,7 +147,10 @@ export class AdminManagementService {
         await this.prisma.sessionAdmin.deleteMany({ where: { adminId } });
     }
 
-    async updateNote(id: string, { note }: UpdateNoteAdminManagementDtoOutput): Promise<AdminManagementDto> {
+    async updateNote(
+        id: string,
+        { note }: UpdateNoteAdminManagementDtoOutput,
+    ): Promise<AdminManagementDto> {
         await this.findAdmin(id);
         const updated = await this.prisma.admin.update({
             where: { id },

@@ -23,7 +23,9 @@ export type GenerationItemState =
     | "done"
     | "skipped"
     /** Не сделано: генерация упала, прервалась или её отменили раньше */
-    | "missed";
+    | "missed"
+    /** Ошибка этого фото (остальные делались дальше); причина — в error */
+    | "failed";
 
 export interface GenerationItem {
     taskId: string;
@@ -39,7 +41,22 @@ export interface GenerationItem {
     /** Готовое фото (если уже в наборе — для миниатюры и просмотра) */
     image: DatasetImageDto | null;
     imageId: string | null;
+    /** Ошибка этого фото: ключ для человека и сырая ошибка (жучок) */
+    error: ItemError | null;
 }
+
+/** Ошибка одного фото пакета (result.failed[номер]) */
+export interface ItemError {
+    error: string;
+    errorData: Record<string, unknown> | null;
+}
+
+const itemErrors = (result: unknown): Record<string, ItemError> => {
+    const failed = (result as { failed?: unknown } | null)?.failed;
+    return failed && typeof failed === "object" && !Array.isArray(failed)
+        ? (failed as Record<string, ItemError>)
+        : {};
+};
 
 /**
  * Пакетная задача по набору: генерация / «Дополнить» (generate) или подписи «Подписать фото»
@@ -77,6 +94,8 @@ export interface DatasetGeneration {
     modelId: string | null;
     /** «Подписать фото»: режим (подпись / промпт), иначе null */
     describeMode: DescribeMode | null;
+    /** С какими LoRA запуск (название и сила); пусто — без LoRA */
+    loras: { name: string; strength: number }[];
 }
 
 interface GenerateParams {
@@ -87,6 +106,8 @@ interface GenerateParams {
     modelId?: string;
     /** «Дополнить»: фото-референсы */
     referenceIds?: string[];
+    /** Выбранные LoRA (снимок при запуске) */
+    loraFiles?: { name?: string; file?: string; strength?: number }[];
 }
 
 interface GenerateResult {
@@ -201,15 +222,19 @@ function toCaptioning(
             ? Number(task.stageParams?.current ?? 0) - 1
             : -1;
 
+    const errors = itemErrors(result);
     const items: GenerationItem[] = ids.map((imageId, index) => {
         const doneItem = !!ready[index];
         const running = active && index === currentIndex && !doneItem;
+        const error = !doneItem ? (errors[index] ?? null) : null;
         let state: GenerationItemState;
         if ((skipped.has(index) || gone.has(index)) && !doneItem)
             state = "skipped";
         else if (doneItem) state = "done";
+        else if (running) state = "running";
+        else if (error) state = "failed";
         else if (!active) state = "missed";
-        else state = running ? "running" : "queued";
+        else state = "queued";
         return {
             taskId: task.id,
             index,
@@ -220,11 +245,14 @@ function toCaptioning(
             waiting: running && waiting,
             image: images.get(imageId) ?? null,
             imageId,
+            error: state === "failed" ? error : null,
         };
     });
 
     const done = items.filter((i) => i.state === "done").length;
-    const missed = items.filter((i) => i.state === "missed").length;
+    const missed = items.filter(
+        (i) => i.state === "missed" || i.state === "failed",
+    ).length;
     const cancelled = task.status === "CANCELLED";
     const skippedCount = items.filter((i) => i.state === "skipped").length;
 
@@ -247,6 +275,7 @@ function toCaptioning(
         size: null,
         modelId: params.modelId ?? null,
         describeMode: params.mode ?? "caption",
+        loras: [],
     };
 }
 
@@ -278,16 +307,20 @@ function toGeneration(
     const steps = withSteps ? Number(task.stageParams?.steps ?? 0) : null;
     const fraction = step !== null && steps ? Math.min(1, step / steps) : 0;
 
+    const errors = itemErrors(task.result);
     const items: GenerationItem[] = [];
     for (let index = 0; index < count; index++) {
         const imageId = ready[index] ?? null;
         const image = imageId ? (images.get(imageId) ?? null) : null;
         const running = active && index === currentIndex && !imageId;
+        const error = !imageId ? (errors[index] ?? null) : null;
         let state: GenerationItemState;
         if (skipped.has(index) && !imageId) state = "skipped";
         else if (imageId) state = image || !active ? "done" : "saving";
+        else if (running) state = "running";
+        else if (error) state = "failed";
         else if (!active) state = "missed";
-        else state = running ? "running" : "queued";
+        else state = "queued";
 
         items.push({
             taskId: task.id,
@@ -304,13 +337,16 @@ function toGeneration(
             waiting: running && waiting,
             image,
             imageId,
+            error: state === "failed" ? error : null,
         });
     }
 
     const done = items.filter(
         (i) => i.state === "done" || i.state === "saving",
     ).length;
-    const missed = items.filter((i) => i.state === "missed").length;
+    const missed = items.filter(
+        (i) => i.state === "missed" || i.state === "failed",
+    ).length;
     // Отменённая пользователем — не ошибка: недоделанные просто не считаем
     const cancelled = task.status === "CANCELLED";
     const skippedCount = items.filter((i) => i.state === "skipped").length;
@@ -336,12 +372,20 @@ function toGeneration(
         modelId: params.modelId ?? null,
         references,
         describeMode: null,
+        loras: Array.isArray(params.loraFiles)
+            ? params.loraFiles.map((l) => ({
+                  name: l.name ?? l.file ?? "",
+                  strength: Number(l.strength) || 0,
+              }))
+            : [],
     };
 }
 
 /**
- * Процесс, выполнявший генерацию, пропал (нет пульса — перезапуск сервера). null — всё в порядке.
- * autoInSec — не позже чем через сколько сторож продолжит сам; canCheck — можно «Проверить сейчас».
+ * Исполнитель, выполнявший генерацию, пропал (нет пульса — перезапуск или падение). null — всё в порядке.
+ * autoInSec — не позже чем через сколько аренда истечёт и задачу заберёт живой исполнитель;
+ * canCheck — можно «Проверить сейчас». При обычном перезапуске задача возвращается сразу —
+ * эта плашка видна только при падении процесса.
  */
 export function lostProcess(
     generation: DatasetGeneration,
@@ -355,7 +399,7 @@ export function lostProcess(
         autoInSec: Math.max(
             0,
             Math.ceil(
-                (TASK_TIMINGS.staleMs + TASK_TIMINGS.watchdogMs - silent) /
+                (TASK_TIMINGS.staleMs + TASK_TIMINGS.idlePollMs - silent) /
                     1000,
             ),
         ),
@@ -366,11 +410,10 @@ export function lostProcess(
     };
 }
 
-/** Сколько секунд осталось: по реальной скорости готовых, до первого — по оценке модели */
+/** Сколько секунд осталось — по реальной скорости уже готовых фото (до первого — неизвестно) */
 export function estimateLeftSec(
     generation: DatasetGeneration,
     now: number,
-    secondsPerImage: number | null | undefined,
 ): number | null {
     const { task, total, done, currentFraction } = generation;
     if (!generation.active || task.status === "QUEUED") return null;
@@ -381,9 +424,6 @@ export function estimateLeftSec(
         task.startedAt && now > 0
             ? Math.max(0, (now - new Date(task.startedAt).getTime()) / 1000)
             : 0;
-    const perImage =
-        done > 0 && progressed > 0
-            ? elapsed / progressed
-            : (secondsPerImage ?? null);
+    const perImage = done > 0 && progressed > 0 ? elapsed / progressed : null;
     return perImage ? Math.max(0, perImage * (total - progressed)) : null;
 }

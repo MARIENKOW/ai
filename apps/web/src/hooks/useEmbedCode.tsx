@@ -3,7 +3,8 @@ import { useState, ReactNode } from "react";
 
 export const useEmbedCode = () => {
     const [open, setOpen] = useState(false);
-    const [resolveFn, setResolveFn] = useState<(value: string | null) => void>();
+    const [resolveFn, setResolveFn] =
+        useState<(value: string | null) => void>();
 
     const promptEmbedCode = () => {
         setOpen(true);
@@ -23,7 +24,11 @@ export const useEmbedCode = () => {
     };
 
     const embedCodeDialog: ReactNode = (
-        <EmbedCodeDialog open={open} onConfirm={handleConfirm} onCancel={handleCancel} />
+        <EmbedCodeDialog
+            open={open}
+            onConfirm={handleConfirm}
+            onCancel={handleCancel}
+        />
     );
 
     return { promptEmbedCode, embedCodeDialog };

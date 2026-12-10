@@ -89,8 +89,8 @@ export function PersonaHeader({ persona }: { persona: PersonaDto }) {
                         <StyledChip
                             size="small"
                             icon={<AutoAwesomeOutlinedIcon />}
-                            label={t("pages.admin.personas.models", {
-                                count: persona.modelCount,
+                            label={t("pages.admin.personas.loras", {
+                                count: persona.loraCount,
                             })}
                         />
                         {persona.owner && (

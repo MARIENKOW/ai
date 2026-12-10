@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { TaskDto, TaskStatus } from "@myorg/shared/dto";
-import { FULL_PATH_ROUTE } from "@myorg/shared/route";
 import { useRouter } from "@/i18n/navigation";
 import { useAdminAuth } from "@/components/wrappers/auth/AdminAuthProvider";
 import { isActiveTask, useTaskCache } from "@/hooks/tanstack/useTasks";
@@ -15,7 +14,7 @@ import AuthAdminService from "@/services/auth/admin/auth.admin.service";
 import { $apiClient } from "@/utils/api/fetch.client";
 import { API_CLIENT_BASE_URL } from "@/utils/api/urls.client";
 import { taskError, taskTypeName } from "@/components/task/taskText";
-import { personaTabHref } from "@/components/persona/PersonaTabs";
+import { taskHref } from "@/components/task/taskHref";
 
 const { refresh } = new AuthAdminService($apiClient);
 
@@ -135,6 +134,13 @@ export function TaskEventsProvider({
                 captioning && made > 0
                     ? t("tasks.notify.described", { count: made })
                     : null,
+                // Обучение LoRA — какая версия
+                task.type === "TRAIN_LORA" &&
+                typeof task.result?.version === "number"
+                    ? t("tasks.notify.trained", {
+                          version: task.result.version,
+                      })
+                    : null,
             ]
                 .filter(Boolean)
                 .join(" · ");
@@ -143,20 +149,23 @@ export function TaskEventsProvider({
                 .filter(Boolean)
                 .join(" · ");
 
-            // Генерация в набор — в сам набор: ошибка — сразу открытая шторка с ней, готово — набор.
-            // Остальное — страница «Задачи»
-            const href = toDataset
-                ? `${personaTabHref(task.persona!.id, "photos")}?set=${String(datasetId)}${ok ? "" : `&${captioning ? "captioning" : "generation"}=open`}`
-                : FULL_PATH_ROUTE.admin.tasks.path;
+            // Туда, где задача видна: набор (ошибка — сразу открытая шторка с ней), иначе персона
+            const href = taskHref(task, !ok);
             const options = {
                 position: "bottom-right" as const,
                 description: description || undefined,
-                action: {
-                    label: toDataset
-                        ? t(ok ? "tasks.notify.show" : "tasks.notify.details")
-                        : t("tasks.notify.open"),
-                    onClick: () => router.push(href),
-                },
+                ...(href && {
+                    action: {
+                        label: toDataset
+                            ? t(
+                                  ok
+                                      ? "tasks.notify.show"
+                                      : "tasks.notify.details",
+                              )
+                            : t("tasks.notify.open"),
+                        onClick: () => router.push(href),
+                    },
+                }),
             };
             if (ok) toast.success(title, options);
             else toast.error(title, options);

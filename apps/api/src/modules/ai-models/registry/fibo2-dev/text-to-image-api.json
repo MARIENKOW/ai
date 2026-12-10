@@ -1,0 +1,64 @@
+{
+    "1": {
+        "inputs": {
+            "unet_name": "fibo2_dev_bf16.safetensors",
+            "weight_dtype": "default"
+        },
+        "class_type": "UNETLoader"
+    },
+    "2": {
+        "inputs": {
+            "clip_name": "qwen3vl_4b_bf16.safetensors",
+            "type": "fibo2",
+            "device": "default"
+        },
+        "class_type": "CLIPLoader"
+    },
+    "3": {
+        "inputs": {
+            "vae_name": "flux2-vae.safetensors"
+        },
+        "class_type": "VAELoader"
+    },
+    "4": {
+        "inputs": {
+            "prompt": "Natural daylight photograph of an adult woman in a light linen shirt standing on a quiet city street, soft overcast light, realistic skin texture.",
+            "negative_prompt": "",
+            "width": 1024,
+            "height": 1024,
+            "batch_size": 1,
+            "clip": ["2", 0],
+            "vae": ["3", 0]
+        },
+        "class_type": "TextEncodeFibo2"
+    },
+    "7": {
+        "inputs": {
+            "seed": 0,
+            "steps": 50,
+            "cfg": 5,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1,
+            "model": ["1", 0],
+            "positive": ["4", 0],
+            "negative": ["4", 1],
+            "latent_image": ["4", 2]
+        },
+        "class_type": "KSampler"
+    },
+    "8": {
+        "inputs": {
+            "samples": ["7", 0],
+            "vae": ["3", 0]
+        },
+        "class_type": "VAEDecode"
+    },
+    "9": {
+        "inputs": {
+            "filename_prefix": "fibo2_dev_t2i",
+            "images": ["8", 0]
+        },
+        "class_type": "SaveImage"
+    }
+}

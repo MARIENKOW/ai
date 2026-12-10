@@ -2,6 +2,7 @@ export const TASK_TYPES = [
     "DEMO",
     "GENERATE_DATASET_IMAGES",
     "DESCRIBE_DATASET_IMAGES",
+    "TRAIN_LORA",
 ] as const;
 export type TaskType = (typeof TASK_TYPES)[number];
 
@@ -25,6 +26,8 @@ export const TASK_TIMINGS = {
     staleMs: 30_000,
     watchdogMs: 15_000,
     checkAfterMs: 20_000,
+    /** Исполнитель без дела проверяет очередь не реже (новые задачи будят его сразу) */
+    idlePollMs: 2_000,
 } as const;
 
 /** Задача ещё не закончилась (в очереди или выполняется) */
@@ -38,6 +41,46 @@ export const RETRYABLE_TASK_STATUSES: readonly TaskStatus[] = [
     "CANCELLED",
     "INTERRUPTED",
 ];
+
+/**
+ * Продолжаются с того же места: сами — после падения/перезапуска исполнителя,
+ * и вручную — кнопкой «Продолжить» (та же задача, готовое не переделывается)
+ */
+export const RESUMABLE_TASK_TYPES: readonly TaskType[] = [
+    "GENERATE_DATASET_IMAGES",
+    "DESCRIBE_DATASET_IMAGES",
+    "TRAIN_LORA",
+];
+/**
+ * «Продолжить» вручную. Обучение — та же задача AI-Toolkit запускается снова и продолжает
+ * с последнего сохранённого чекпоинта (компьютер выключался, AI-Toolkit долго не отвечал)
+ */
+export const MANUAL_RESUME_TASK_TYPES: readonly TaskType[] = [
+    "GENERATE_DATASET_IMAGES",
+    "DESCRIBE_DATASET_IMAGES",
+    "TRAIN_LORA",
+];
+/** Статусы, из которых можно «Продолжить» */
+export const RESUME_TASK_STATUSES: readonly TaskStatus[] = [
+    "FAILED",
+    "CANCELLED",
+    "INTERRUPTED",
+];
+
+/**
+ * Исполнители задач: есть ли кто-то, кто выполнит очередь. Нет — задачи «в очереди» ждут,
+ * и интерфейс говорит это прямо, а не «продолжу…» без конца
+ */
+export interface TaskWorkersDto {
+    /** Хотя бы один исполнитель жив (пульс свежее TASK_TIMINGS.staleMs) */
+    online: boolean;
+    /** Сколько живых */
+    workers: number;
+    /** Последний пульс любого исполнителя (даже мёртвого) — «последний раз был …» */
+    lastSeenAt: string | null;
+    /** id задач в очереди по порядку — место задачи в очереди */
+    queue: string[];
+}
 
 /**
  * «Проверить сейчас», пока задача ждёт внешний сервис (ComfyUI):
@@ -66,6 +109,8 @@ export interface TaskDto {
     skipItems: number[];
     /** Последний пульс выполняющейся задачи — фронт видит, что процесс пропал */
     heartbeatAt: string | null;
+    /** Можно «Продолжить» эту же задачу (тип и статус позволяют) */
+    canResume: boolean;
     persona: { id: string; name: string } | null;
     /** Только для SUPERADMIN */
     owner: { id: string; email: string } | null;

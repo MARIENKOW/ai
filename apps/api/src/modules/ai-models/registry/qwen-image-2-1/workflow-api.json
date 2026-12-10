@@ -1,0 +1,77 @@
+{
+    "1": {
+        "inputs": {
+            "unet_name": "qwen_image_2.1_bf16.safetensors",
+            "weight_dtype": "default"
+        },
+        "class_type": "UNETLoader"
+    },
+    "2": {
+        "inputs": {
+            "clip_name": "qwen3vl_8b_bf16.safetensors",
+            "type": "qwen_image",
+            "device": "default"
+        },
+        "class_type": "CLIPLoader"
+    },
+    "3": {
+        "inputs": {
+            "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+        },
+        "class_type": "VAELoader"
+    },
+    "11": {
+        "inputs": {
+            "model": ["1", 0],
+            "device": "auto",
+            "dtype": "default"
+        },
+        "class_type": "QwenImage21Cache"
+    },
+    "10": {
+        "inputs": {
+            "image": "example.png"
+        },
+        "class_type": "LoadImage"
+    },
+    "4": {
+        "inputs": {
+            "clip": ["2", 0],
+            "prompt": "The same adult woman as in Picture 1, now standing in a sunny city park, full body, wearing a light summer dress, natural daylight. Keep her face, hair and body exactly the same.",
+            "negative_prompt": "",
+            "resolution": 1024,
+            "vae": ["3", 0],
+            "images.image_1": ["10", 0]
+        },
+        "class_type": "TextEncodeQwenImage21"
+    },
+    "7": {
+        "inputs": {
+            "seed": 0,
+            "steps": 25,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "simple",
+            "denoise": 1,
+            "model": ["11", 0],
+            "positive": ["4", 0],
+            "negative": ["4", 1],
+            "latent_image": ["4", 2]
+        },
+        "class_type": "KSampler"
+    },
+    "8": {
+        "inputs": {
+            "samples": ["7", 0],
+            "vae": ["3", 0]
+        },
+        "class_type": "VAEDecode"
+    },
+    "9": {
+        "inputs": {
+            "filename_prefix": "qwen_image_2.1_edit",
+            "images": ["8", 0]
+        },
+        "class_type": "SaveImage"
+    }
+}

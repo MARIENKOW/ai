@@ -12,30 +12,33 @@ import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledSelect } from "@/components/ui/StyledSelect";
 import { StyledInputLabel } from "@/components/ui/StyledInputLabel";
 import { useSetDefaultAiModel } from "@/hooks/tanstack/useAiModels";
+import { AiModelStatusChip } from "@/components/aiModels/AiModelStatusChip";
 
 const NONE = "";
 
-/** «По умолчанию» для каждого умения, которое есть хоть у одной модели реестра */
+/**
+ * «По умолчанию» для каждого умения, которое есть хоть у одной модели реестра.
+ * only — только для одного умения (на вкладке этого умения)
+ */
 export function AiModelDefaults({
     overview,
+    only,
 }: {
     overview: AiModelsOverviewDto;
+    only?: AiCapability;
 }) {
     const t = useTranslations();
     const { mutate, isPending } = useSetDefaultAiModel();
 
-    const capabilities = AI_CAPABILITIES.filter((c) =>
-        overview.models.some((m) => m.capabilities.includes(c)),
+    const capabilities = AI_CAPABILITIES.filter(
+        (c) =>
+            (!only || c === only) &&
+            overview.models.some((m) => m.capabilities.includes(c)),
     );
     if (capabilities.length === 0) return null;
 
     const optionsFor = (c: AiCapability) =>
-        overview.models.filter(
-            (m) =>
-                m.enabled &&
-                m.status !== "unsupported" &&
-                m.capabilities.includes(c),
-        );
+        overview.models.filter((m) => m.enabled && m.capabilities.includes(c));
 
     return (
         <Box
@@ -97,11 +100,31 @@ export function AiModelDefaults({
                                                   )}
                                         </em>
                                     </MenuItem>
-                                    {options.map((m) => (
-                                        <MenuItem key={m.id} value={m.id}>
-                                            {m.name}
-                                        </MenuItem>
-                                    ))}
+                                    {options.map((m) => {
+                                        // Неподключённую видно, но выбрать нельзя — запускать её нечем.
+                                        // Обучение LoRA — не через ComfyUI (этап 4): базу можно выбрать заранее
+                                        const off =
+                                            c !== "LORA_TRAINING" &&
+                                            !m.connectedFor.includes(c);
+                                        return (
+                                            <MenuItem
+                                                key={m.id}
+                                                value={m.id}
+                                                disabled={off}
+                                                sx={{ gap: 1 }}
+                                            >
+                                                <Box flex={1} minWidth={0}>
+                                                    {m.name}
+                                                </Box>
+                                                {off && (
+                                                    <AiModelStatusChip
+                                                        connected={false}
+                                                        hint={false}
+                                                    />
+                                                )}
+                                            </MenuItem>
+                                        );
+                                    })}
                                 </StyledSelect>
                             </FormControl>
                         </Grid>

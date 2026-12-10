@@ -40,18 +40,22 @@ export const APPEARANCE_OPTIONS = {
 
 export type AppearanceOptionKey = keyof typeof APPEARANCE_OPTIONS;
 
+/** Пустая строка из поля ввода = «не указано» */
+const emptyToUndefined = (v: unknown) =>
+    v === "" || v === null ? undefined : v;
+
+/** Выбор из списка; «Не указано» (пустая строка) — поле не задано */
 const option = <K extends AppearanceOptionKey>(key: K) =>
-    z.enum(APPEARANCE_OPTIONS[key]).optional();
+    z
+        .union([z.enum(APPEARANCE_OPTIONS[key]), z.literal("")])
+        .optional()
+        .transform((v) => (v === "" ? undefined : v));
 
 const text = z
     .string()
     .trim()
     .max(APPEARANCE_TEXT_MAX, getMessageKey("form.appearance.textMax"))
     .optional();
-
-/** Пустая строка из поля ввода = «не указано» */
-const emptyToUndefined = (v: unknown) =>
-    v === "" || v === null ? undefined : v;
 
 export const AppearanceSchema = z.object({
     gender: option("gender"),

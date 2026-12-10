@@ -156,6 +156,8 @@ export const ENDPOINT = {
         skip: { path: "skip" },
         check: { path: "check" },
         probe: { path: "probe" },
+        resume: { path: "resume" },
+        workers: { path: "workers" },
     },
     aiModels: {
         path: "ai-models",
@@ -163,6 +165,22 @@ export const ENDPOINT = {
         enabled: { path: "enabled" },
         defaults: { path: "defaults" },
         engine: { path: "engine" },
+        /** Состояние программы обучения LoRA (AI-Toolkit) */
+        trainer: { path: "trainer" },
+        /** :id/params — «по умолчанию» и замки (SUPERADMIN) */
+        params: { path: "params" },
+        /** :id/mine — личные значения настроек модели */
+        mine: { path: "mine" },
+        /** :id/loras — загруженные LoRA семейства модели (добавляет SUPERADMIN) */
+        loras: { path: "loras" },
+        /** :id/lora-files — файлы в папках LoRA ComfyUI (для выбора при добавлении) */
+        loraFiles: { path: "lora-files" },
+        /** :id/versions — версии весов моделей со слотами, хранятся в базе (SUPERADMIN) */
+        versions: { path: "versions" },
+        /** :id/version-files?slot= — файлы папки ComfyUI для слота-загрузчика */
+        versionFiles: { path: "version-files" },
+        /** :id/versions/:versionId/main — сделать версию основной */
+        versionMain: { path: "main" },
     },
     personas: {
         path: "personas",
@@ -182,7 +200,12 @@ export const ENDPOINT = {
                 move: { path: "move" },
             },
         },
-        models: { path: "models" },
+        /** …/loras — LoRA персоны (создать = сразу обучать) */
+        loras: { path: "loras" },
+        /** …/loras/:id/stop — остановить обучение */
+        loraStop: { path: "stop" },
+        /** …/loras/options?modelId=&capability= — LoRA для выбора в генерации */
+        loraOptions: { path: "options" },
     },
     resetPasswordToken: {
         path: "reset-password-token",

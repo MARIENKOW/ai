@@ -27,18 +27,9 @@
             "width": 0,
             "height": 0,
             "batch_size": 1,
-            "clip": [
-                "2",
-                0
-            ],
-            "images.image_1": [
-                "10",
-                0
-            ],
-            "vae": [
-                "3",
-                0
-            ]
+            "clip": ["2", 0],
+            "images.image_1": ["10", 0],
+            "vae": ["3", 0]
         },
         "class_type": "TextEncodeFibo2"
     },
@@ -50,45 +41,24 @@
             "sampler_name": "euler",
             "scheduler": "simple",
             "denoise": 1,
-            "model": [
-                "1",
-                0
-            ],
-            "positive": [
-                "4",
-                0
-            ],
-            "negative": [
-                "4",
-                1
-            ],
-            "latent_image": [
-                "4",
-                2
-            ]
+            "model": ["1", 0],
+            "positive": ["4", 0],
+            "negative": ["4", 1],
+            "latent_image": ["4", 2]
         },
         "class_type": "KSampler"
     },
     "6": {
         "inputs": {
-            "samples": [
-                "5",
-                0
-            ],
-            "vae": [
-                "3",
-                0
-            ]
+            "samples": ["5", 0],
+            "vae": ["3", 0]
         },
         "class_type": "VAEDecode"
     },
     "7": {
         "inputs": {
             "filename_prefix": "image_fibo2_edit_turbo_pe",
-            "images": [
-                "6",
-                0
-            ]
+            "images": ["6", 0]
         },
         "class_type": "SaveImage"
     },

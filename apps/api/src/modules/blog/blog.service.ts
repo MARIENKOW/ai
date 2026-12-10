@@ -181,7 +181,14 @@ export class BlogService {
         });
         if (!blog) throw new NotFoundException();
 
-        const { title, subtitle, body, publishedAt, imagesId = [], videosId = [] } = data;
+        const {
+            title,
+            subtitle,
+            body,
+            publishedAt,
+            imagesId = [],
+            videosId = [],
+        } = data;
 
         await this.validateBodyMedia(imagesId, videosId);
 
@@ -285,7 +292,16 @@ export class BlogService {
         const q = query.trim();
 
         if (q) {
-            return this.getAllWithSearch(page, limit, ord, short, important, from, to, q);
+            return this.getAllWithSearch(
+                page,
+                limit,
+                ord,
+                short,
+                important,
+                from,
+                to,
+                q,
+            );
         }
 
         const where = {
@@ -384,7 +400,15 @@ export class BlogService {
         const ids = ranked.map((r) => r.id);
 
         if (ids.length === 0) {
-            return { data: [], meta: { page, limit, total, pageCount: Math.ceil(total / limit) } };
+            return {
+                data: [],
+                meta: {
+                    page,
+                    limit,
+                    total,
+                    pageCount: Math.ceil(total / limit),
+                },
+            };
         }
 
         const blogs = await this.prisma.blog.findMany({
@@ -393,7 +417,9 @@ export class BlogService {
         });
 
         const orderMap = new Map(ids.map((id, i) => [id, i]));
-        blogs.sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
+        blogs.sort(
+            (a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0),
+        );
 
         return {
             data: blogs.map(mapBlog),

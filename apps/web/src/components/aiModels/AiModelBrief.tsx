@@ -3,51 +3,22 @@
 import { Box } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import CheckIcon from "@mui/icons-material/Check";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import MemoryIcon from "@mui/icons-material/Memory";
-import SpeedIcon from "@mui/icons-material/Speed";
-import { useTranslations } from "next-intl";
-import { AiModelDto } from "@myorg/shared/dto";
+import { AiCapability, AiModelDto } from "@myorg/shared/dto";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { AiModelStatusChip } from "@/components/aiModels/AiModelStatusChip";
 
-/** Ресурсы одной строкой: «≈16 ГБ памяти · средне» */
-export function AiModelResourcesLine({ model }: { model: AiModelDto }) {
-    const t = useTranslations();
-    const { vramGb, speed } = model.resources;
-    if (vramGb === null && !speed) return null;
-    return (
-        <Box
-            display="flex"
-            alignItems="center"
-            gap={1.25}
-            color="text.secondary"
-            sx={{ "& svg": { fontSize: 14 } }}
-        >
-            {vramGb !== null && (
-                <Box display="flex" alignItems="center" gap={0.5}>
-                    <MemoryIcon />
-                    <StyledTypography variant="caption">
-                        {t("pages.admin.aiModels.resources.vram", {
-                            value: vramGb,
-                        })}
-                    </StyledTypography>
-                </Box>
-            )}
-            {speed && (
-                <Box display="flex" alignItems="center" gap={0.5}>
-                    <SpeedIcon />
-                    <StyledTypography variant="caption">
-                        {t(`pages.admin.aiModels.speed.${speed}`)}
-                    </StyledTypography>
-                </Box>
-            )}
-        </Box>
-    );
-}
-
 /** Строка в выпадающем списке моделей: название, статус, главное преимущество, ресурсы */
-export function AiModelOption({ model }: { model: AiModelDto }) {
+export function AiModelOption({
+    model,
+    capability,
+}: {
+    model: AiModelDto;
+    /** Для какого действия список: «Подключена» считается для него */
+    capability?: AiCapability;
+}) {
+    const connected = capability
+        ? model.connectedFor.includes(capability)
+        : model.connected;
     return (
         <Box
             display="flex"
@@ -70,9 +41,8 @@ export function AiModelOption({ model }: { model: AiModelDto }) {
                         {model.strengths[0]}
                     </StyledTypography>
                 )}
-                <AiModelResourcesLine model={model} />
             </Box>
-            <AiModelStatusChip status={model.status} />
+            <AiModelStatusChip connected={connected} hint={false} />
         </Box>
     );
 }
@@ -96,7 +66,6 @@ export function AiModelBrief({ model }: { model: AiModelDto }) {
                 <StyledTypography variant="subtitle2" fontWeight={700} flex={1}>
                     {model.name}
                 </StyledTypography>
-                <AiModelStatusChip status={model.status} />
             </Box>
             <StyledTypography variant="body2" color="text.secondary">
                 {model.description}
@@ -125,15 +94,6 @@ export function AiModelBrief({ model }: { model: AiModelDto }) {
                     ))}
                 </Box>
             )}
-            {model.resources.note && (
-                <Box display="flex" gap={0.75} color="text.secondary">
-                    <InfoOutlinedIcon sx={{ fontSize: 16, mt: "2px" }} />
-                    <StyledTypography variant="caption">
-                        {model.resources.note}
-                    </StyledTypography>
-                </Box>
-            )}
-            <AiModelResourcesLine model={model} />
         </Box>
     );
 }

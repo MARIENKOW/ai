@@ -28,6 +28,11 @@ export interface ComfyRunOptions {
     onProgress?: (progress: ComfyProgress) => void;
     /** Нода начала выполняться (null — всё закончено) */
     onNode?: (nodeId: string | null) => void;
+    /**
+     * Перед отправкой: id задания выбираем сами и сохраняем ДО отправки. Упадёт процесс
+     * между отправкой и ответом — после перезапуска задание найдётся по этому id (не дубль)
+     */
+    beforeSubmit?: (promptId: string) => Promise<void>;
     /** Задание принято ComfyUI — id сохраняют, чтобы после перезапуска API забрать результат */
     onQueued?: (promptId: string) => void;
     /** Связь с ComfyUI пропала (попытка N из M в nextAt) / вернулась — жёлтое «ComfyUI не отвечает…» */
@@ -37,16 +42,22 @@ export interface ComfyRunOptions {
      * Слушатель отвечает, жив ли ComfyUI; таймер и счётчик попыток не трогает. Возвращает отписку.
      */
     onProbe?: (listener: () => Promise<boolean>) => () => void;
+    /**
+     * Где SaveImage сохраняет картинку этого задания (наше уникальное имя). Если ComfyUI
+     * перезапускали и он забыл задание — сначала ищем готовый файл по имени, а не делаем заново
+     */
+    output?: { subfolder: string; prefix: string };
 }
 
-/** Состояние связи с ComfyUI во время ожидания */
+/** Состояние связи с ComfyUI во время ожидания (ждём бесконечно, проверяя сами) */
 export type ComfyConnection =
     | {
           state: "lost";
-          /** Номер следующей попытки (с 1) */
+          /** С какого момента нет связи (мс, время сервера) */
+          since: number;
+          /** Номер следующей проверки (с 1) */
           attempt: number;
-          attempts: number;
-          /** Когда будет эта попытка (мс, время сервера) */
+          /** Когда будет эта проверка (мс, время сервера) */
           nextAt: number;
       }
     | { state: "restored" };

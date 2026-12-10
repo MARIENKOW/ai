@@ -306,7 +306,14 @@ export class AuthUserService {
 
         if (user.status === "BLOCKED") {
             throw new ValidationException<ForgotPasswordUserDtoOutput>({
-                root: [{ message: this.i18n.t("pages.login.feedback.errors.blocked"), type: "error" }],
+                root: [
+                    {
+                        message: this.i18n.t(
+                            "pages.login.feedback.errors.blocked",
+                        ),
+                        type: "error",
+                    },
+                ],
             });
         }
 

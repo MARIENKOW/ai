@@ -1,5 +1,9 @@
 import { Prisma } from "@/generated/prisma";
-import { TaskDto } from "@myorg/shared/dto";
+import {
+    MANUAL_RESUME_TASK_TYPES,
+    RESUME_TASK_STATUSES,
+    TaskDto,
+} from "@myorg/shared/dto";
 
 export const taskInclude = {
     persona: { select: { id: true, name: true } },
@@ -30,6 +34,9 @@ export const mapTask = (
     cancelRequested: task.cancelRequested,
     skipItems: task.skipItems,
     heartbeatAt: task.heartbeatAt?.toISOString() ?? null,
+    canResume:
+        MANUAL_RESUME_TASK_TYPES.includes(task.type) &&
+        RESUME_TASK_STATUSES.includes(task.status),
     persona: task.persona
         ? { id: task.persona.id, name: task.persona.name }
         : null,

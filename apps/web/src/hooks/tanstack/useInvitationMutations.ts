@@ -24,14 +24,19 @@ export function useInvitationListCache() {
         queryClient.invalidateQueries({ queryKey: invitationKeys.lists() });
     }
 
-    function update(updater: (inv: AdminInvitationDto) => AdminInvitationDto, id: string) {
+    function update(
+        updater: (inv: AdminInvitationDto) => AdminInvitationDto,
+        id: string,
+    ) {
         queryClient.setQueriesData<InvitationList>(
             { queryKey: invitationKeys.lists() },
             (old) => {
                 if (!old) return old;
                 return {
                     ...old,
-                    data: old.data.map((inv) => inv.id === id ? updater(inv) : inv),
+                    data: old.data.map((inv) =>
+                        inv.id === id ? updater(inv) : inv,
+                    ),
                 };
             },
         );
@@ -59,7 +64,8 @@ export function useRevokeInvitation() {
     const { cancel, update, sync } = useInvitationListCache();
 
     return useMutation({
-        mutationFn: (invId: string) => service.revoke(invId).then((r) => r.data),
+        mutationFn: (invId: string) =>
+            service.revoke(invId).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             update(() => updated, updated.id);
@@ -75,7 +81,8 @@ export function useUnrevokeInvitation() {
     const { cancel, update, sync } = useInvitationListCache();
 
     return useMutation({
-        mutationFn: (invId: string) => service.unrevoke(invId).then((r) => r.data),
+        mutationFn: (invId: string) =>
+            service.unrevoke(invId).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             update(() => updated, updated.id);
@@ -91,12 +98,15 @@ export function useResendInvitation() {
     const { cancel, update, sync } = useInvitationListCache();
 
     return useMutation({
-        mutationFn: (invId: string) => service.resend(invId).then((r) => r.data),
+        mutationFn: (invId: string) =>
+            service.resend(invId).then((r) => r.data),
         onMutate: () => cancel(),
         onSuccess: (updated) => {
             update(() => updated, updated.id);
             snackbarSuccess(
-                t("pages.admin.invitation.feedback.resent", { email: updated.email }),
+                t("pages.admin.invitation.feedback.resent", {
+                    email: updated.email,
+                }),
             );
         },
         onError: (error) => errorHandler({ error, t }),

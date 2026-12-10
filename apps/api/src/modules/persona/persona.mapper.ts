@@ -10,7 +10,7 @@ export const personaInclude = {
         select: {
             // «Запас» не считаем — это не набор для обучения
             datasets: { where: { kind: "REGULAR" } },
-            models: true,
+            loras: true,
         },
     },
 } satisfies Prisma.PersonaInclude;
@@ -33,7 +33,7 @@ export const mapPersona = (
         ? { id: persona.owner.id, email: persona.owner.email }
         : null,
     datasetCount: persona._count.datasets,
-    modelCount: persona._count.models,
+    loraCount: persona._count.loras,
     createdAt: persona.createdAt.toISOString(),
     updatedAt: persona.updatedAt.toISOString(),
 });

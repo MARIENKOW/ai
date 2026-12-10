@@ -42,6 +42,7 @@ import {
     TaskProbeDto,
     TaskStatus,
     TaskType,
+    TaskWorkersDto,
 } from "@myorg/shared/dto";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import {
@@ -52,8 +53,18 @@ import {
 } from "@myorg/shared/form";
 
 const { path } = FULL_PATH_ENDPOINT.tasks;
-const { activeCount, events, cancel, retry, demo, skip, check, probe } =
-    ENDPOINT.tasks;
+const {
+    activeCount,
+    events,
+    cancel,
+    retry,
+    demo,
+    skip,
+    check,
+    probe,
+    resume,
+    workers,
+} = ENDPOINT.tasks;
 
 const STATUS_FILTER = Object.fromEntries(
     [...TASK_STATUSES, "active"].map((s) => [s, s]),
@@ -136,6 +147,12 @@ export class TaskController {
         return { count: await this.service.activeCount(actor) };
     }
 
+    /** Есть ли кому выполнять очередь (исполнители живы) и место задач в очереди */
+    @Get(workers.path)
+    workers(): Promise<TaskWorkersDto> {
+        return this.service.workers();
+    }
+
     @Get(":id")
     get(
         @CurrentActor() actor: AdminActor,
@@ -179,6 +196,15 @@ export class TaskController {
         body: SkipTaskItemDtoOutput,
     ): Promise<TaskDto> {
         return this.service.skip(actor, id, body.index);
+    }
+
+    /** «Продолжить» ту же задачу после ошибки / отмены / прерывания (готовое не переделывается) */
+    @Post(`:id/${resume.path}`)
+    resume(
+        @CurrentActor() actor: AdminActor,
+        @Param("id", ParseUUIDPipe) id: string,
+    ): Promise<TaskDto> {
+        return this.service.resume(actor, id);
     }
 
     @Post(`:id/${retry.path}`)

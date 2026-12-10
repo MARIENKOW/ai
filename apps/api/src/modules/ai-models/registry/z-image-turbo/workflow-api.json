@@ -2,10 +2,7 @@
     "9": {
         "inputs": {
             "filename_prefix": "ComfyUI",
-            "images": [
-                "65",
-                0
-            ]
+            "images": ["65", 0]
         },
         "class_type": "SaveImage",
         "_meta": {
@@ -27,14 +24,8 @@
     },
     "65": {
         "inputs": {
-            "samples": [
-                "70",
-                0
-            ],
-            "vae": [
-                "63",
-                0
-            ]
+            "samples": ["70", 0],
+            "vae": ["63", 0]
         },
         "class_type": "VAEDecode",
         "_meta": {
@@ -46,10 +37,7 @@
     "67": {
         "inputs": {
             "text": "portrait photo of a woman in a cafe, natural light",
-            "clip": [
-                "73",
-                0
-            ]
+            "clip": ["73", 0]
         },
         "class_type": "CLIPTextEncode",
         "_meta": {
@@ -75,10 +63,7 @@
         "inputs": {
             "shift": 3,
             "sampling": "flow",
-            "model": [
-                "72",
-                0
-            ]
+            "model": ["72", 0]
         },
         "class_type": "ModelSamplingAuraFlow",
         "_meta": {
@@ -95,22 +80,10 @@
             "sampler_name": "res_multistep",
             "scheduler": "simple",
             "denoise": 1,
-            "model": [
-                "69",
-                0
-            ],
-            "positive": [
-                "67",
-                0
-            ],
-            "negative": [
-                "71",
-                0
-            ],
-            "latent_image": [
-                "68",
-                0
-            ]
+            "model": ["69", 0],
+            "positive": ["67", 0],
+            "negative": ["71", 0],
+            "latent_image": ["68", 0]
         },
         "class_type": "KSampler",
         "_meta": {
@@ -122,10 +95,7 @@
     "71": {
         "inputs": {
             "text": "bad quality, bad anatomy, extra digits, missing digits, extra limbs, missing limbs",
-            "clip": [
-                "73",
-                0
-            ]
+            "clip": ["73", 0]
         },
         "class_type": "CLIPTextEncode",
         "_meta": {

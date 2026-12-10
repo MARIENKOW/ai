@@ -56,16 +56,22 @@ export function useUrlListState<F extends Record<string, unknown>>(
 
     const setFilter = useCallback(
         <K extends keyof F>(k: K, value: F[K]) => {
-            router.replace(buildUrl({ ...filters, [k]: value }, defaultRef.current.page), {
-                scroll: false,
-            });
+            router.replace(
+                buildUrl({ ...filters, [k]: value }, defaultRef.current.page),
+                {
+                    scroll: false,
+                },
+            );
         },
         [filters, buildUrl, router],
     );
 
     const resetFilters = useCallback(() => {
         const { page: defaultPage, ...defaultFiltersRest } = defaultRef.current;
-        router.replace(buildUrl(defaultFiltersRest as unknown as F, defaultPage), { scroll: false });
+        router.replace(
+            buildUrl(defaultFiltersRest as unknown as F, defaultPage),
+            { scroll: false },
+        );
     }, [buildUrl, router]);
 
     const setPage = useCallback(

@@ -30,14 +30,8 @@
             "do_sample": false,
             "output_mask_select": "",
             "seed": 1,
-            "image": [
-                "1",
-                0
-            ],
-            "florence2_model": [
-                "2",
-                0
-            ]
+            "image": ["1", 0],
+            "florence2_model": ["2", 0]
         },
         "class_type": "Florence2Run",
         "_meta": {
@@ -46,10 +40,7 @@
     },
     "4": {
         "inputs": {
-            "source": [
-                "3",
-                2
-            ]
+            "source": ["3", 2]
         },
         "class_type": "PreviewAny",
         "_meta": {

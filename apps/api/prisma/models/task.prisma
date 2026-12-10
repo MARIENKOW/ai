@@ -30,11 +30,17 @@ model Task {
     cancelRequested Boolean   @default(false)
     // Номера элементов пакета, убранные пользователем (крестик на плитке «Сгенерировать»)
     skipItems       Int[]     @default([])
-    // Пульс выполняющей задачи; давно не обновлялся — задача прервана (упал процесс)
+    // Аренда: исполнитель, который сейчас держит задачу, и его пульс. Пульса нет дольше
+    // TASK_TIMINGS.staleMs — аренда истекла, задачу забирает следующий исполнитель (продолжает).
+    // Все записи исполнителя идут с условием workerId = он сам — «чужую» задачу он не испортит
+    workerId        String?
     heartbeatAt     DateTime?
 
     // «Повторить» создаёт новую задачу со ссылкой на исходную
     retryOfId String?
+
+    // LoRA, которую учит эта задача (обучение — одна)
+    loras Lora[]
 
     createdAt  DateTime  @default(now())
     startedAt  DateTime?
@@ -44,13 +50,30 @@ model Task {
     @@index([ownerId, status])
     @@index([personaId, status])
     @@index([status, heartbeatAt])
+    @@index([status, createdAt])
     @@map("tasks")
+}
+
+/**
+ * Исполнители задач (процессы API/worker): пульс раз в TASK_TIMINGS.heartbeatMs.
+ * По нему сайт понимает, запущен ли кто-то, кто выполнит задачи из очереди.
+ */
+model TaskWorker {
+    id          String   @id
+    host        String
+    pid         Int
+    startedAt   DateTime @default(now())
+    heartbeatAt DateTime @default(now())
+
+    @@index([heartbeatAt])
+    @@map("task_workers")
 }
 
 enum TaskType {
     DEMO // тестовая задача: проверка системы задач без GPU (только SUPERADMIN)
     GENERATE_DATASET_IMAGES // «Сгенерировать» фото в набор персоны (ComfyUI)
     DESCRIBE_DATASET_IMAGES // «Описать фото» / подписи к фото набора (Florence-2 в ComfyUI)
+    TRAIN_LORA              // «Обучить» версию LoRA модели персоны (AI-Toolkit)
 }
 
 enum TaskStatus {

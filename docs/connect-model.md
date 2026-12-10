@@ -84,13 +84,17 @@
 
 ### 4.2 `workflow.ts` — что платформа подставляет
 
-Откройте JSON и найдите номера нод, куда идут промпт, размер, seed и т.д. Пример Z-Image Turbo:
+Один воркфлоу = одно действие («Фото по тексту», «Правка по фото», «Описать фото»…). Модель, которая умеет
+несколько действий, получает несколько файлов и несколько описаний (пример — FLUX 3 Klein:
+`workflow-api.json` для правки и `text-to-image-api.json` для фото по тексту).
+
+Откройте JSON и найдите номера нод. Пример Z-Image Turbo:
 
 ```ts
 export const zImageTurboWorkflow: ModelWorkflow = {
     api,
-    // cfg = 1 (дистиллированная модель) — негативный промпт ни на что не влияет
-    supportsNegative: false,
+    // Есть настоящий вход негатива; работает он только при cfg > 1
+    supportsNegative: true,
     inputs: {
         prompt: { node: "67", input: "text" },        // CLIP Text Encode (позитив)
         negativePrompt: { node: "71", input: "text" }, // CLIP Text Encode (негатив)
@@ -98,36 +102,75 @@ export const zImageTurboWorkflow: ModelWorkflow = {
         height: { node: "68", input: "height" },
         batchSize: { node: "68", input: "batch_size" },
         seed: { node: "70", input: "seed" },           // KSampler
+    },
+    // Куда писать настройки модели (их значения — в model.ts, меняются на сайте)
+    settings: {
         steps: { node: "70", input: "steps" },
+        cfg: { node: "70", input: "cfg" },
+        sampler: { node: "70", input: "sampler_name" },
+        scheduler: { node: "70", input: "scheduler" },
+        shift: { node: "69", input: "shift" },         // ModelSamplingAuraFlow
     },
 };
 ```
 
-Что можно привязать (`WORKFLOW_PARAMS` в `registry/types.ts`):
+**`inputs`** — то, что подставляет сама платформа при каждом запуске (`WORKFLOW_PARAMS` в `registry/types.ts`):
 
 | Параметр | Что это | Кто подставляет |
 |---|---|---|
 | `prompt` | Промпт (текст пользователя + паспорт внешности) | «Сгенерировать» |
-| `negativePrompt` | «Чего не надо» | «Сгенерировать», если `supportsNegative: true` |
+| `negativePrompt` | «Чего не надо» | «Сгенерировать», если `supportsNegative: true` и cfg > 1 |
 | `width`, `height` | Размер (портрет 832×1216, квадрат 1024², альбом 1216×832) | «Сгенерировать» |
 | `seed` | Случайное зерно — своё у каждого фото | «Сгенерировать» |
-| `steps` | Шаги (сейчас не меняется, читается для записи «с чем сделано») | — |
 | `batchSize` | Сколько картинок за один запуск (платформа делает по одной) | «Сгенерировать» |
 | `image` | Имя картинки, загруженной в ComfyUI | «Описать фото» |
 | `task` | Режим ноды (у Florence — `detailed_caption` и т.п.) | «Описать фото» |
 
+**`settings`** — куда писать настройки модели (`AI_MODEL_SETTING_KEYS` в `shared/dto/AiModelDto.ts`):
+`steps`, `cfg`, `guidance`, `sampler`, `scheduler`, `shift`, `referenceMegapixels` (во сколько Мп ужимать фото-образец),
+`maxTokens` / `numBeams` / `doSample` (Florence). Не привязали — в этом действии настройка не работает
+(на сайте у неё будет подпись «Только для: …»). Новая настройка — ключ в `AI_MODEL_SETTING_KEYS`,
+заготовка в `registry/presets.ts` (если общая) и тексты в `ru.ts` / `en.ts`.
+
 Обязательно решите:
 
-- **`supportsNegative`** — работает ли негативный промпт. Работает **только при cfg > 1**. У Turbo-,
-  Lightning- и других «быстрых» моделей cfg = 1 → ставьте `false`, тогда поля «Чего не надо» в окне не будет.
-- **`describeTasks`** — только для моделей описания фото: какое значение `task` у режимов «Подпись» и
-  «Промпт». У Florence-2 PromptGen: `caption → detailed_caption`, `prompt → prompt_gen_mixed_caption`.
+- **`supportsNegative`** — есть ли у воркфлоу настоящий вход негатива (тогда привяжите `negativePrompt`).
+  Негатив считается **только при cfg > 1**: у Turbo и других «быстрых» моделей cfg по умолчанию 1 — поле
+  «Чего не надо» в окне появится, только если поднять CFG в настройках.
+- **`describeTasks`** — только для «Описать фото»: значение `task` у режимов «Подпись» и «Промпт».
+  У Florence-2 PromptGen: `caption → detailed_caption`, `prompt → prompt_gen_mixed_caption`.
+- **`references`** — только для «Правки по фото»: нода Load Image, куда идёт первое фото, вход для
+  следующих и как сослаться на фото в промпте.
 
 Не нужен параметр — просто не привязывайте его: останется значение из файла.
+
+### 4.2а Встроенные LoRA (переключатели)
+
+LoRA, которые идут с моделью (ускоритель, реализм, стиль), описываются в реестре, а на сайте
+включаются настройкой — без отдельной библиотеки LoRA:
+
+- **`loraAfter`** — нода, чей выход 0 — MODEL (обычно загрузчик модели). Цепочка `LoraLoaderModelOnly`
+  встаёт после неё, все, кто брал модель оттуда, берут её из последней LoRA. Этим же механизмом
+  потом подключаются LoRA персон;
+- **`toggleLoras`** — `{ setting, name, strength, settings? }`: boolean-настройка (`fastLora` и т.п.),
+  файл в `models/loras`, сила. `settings` подменяет значения, пока LoRA включена (быстрый режим MOSS —
+  `steps: 8, cfg: 1`; подменяемые настройки должны быть привязаны в этом воркфлоу). Файл обязательно
+  указать в `requiresFiles` настройки — без файла включить нельзя (проверка при старте).
+
+**LoRA стиля** (реализм, «любительское фото») — тот же `toggleLoras`, но настройка — **сила** (`float`,
+`min: 0`; 0 — выключена), без `strength`: заготовка `loraStrengthSetting(key, файл)` в `presets.ts`.
+Ключ добавляется в `AI_MODEL_SETTING_KEYS` и `AI_LORA_SETTING_KEYS` (`shared/dto/AiModelDto.ts`) и тексты
+`settings.<ключ>` в `ru.ts` / `en.ts`; в админке такие настройки идут разделом «LoRA стиля». Включённые
+LoRA встают в цепочку по порядку `toggleLoras`, несколько сразу — можно.
+
+LoRA, без которой воркфлоу не работает вовсе (например, edit-LoRA поверх модели генерации), просто
+стоит нодой в `workflow-api.json`, а её файл — в `files` версии весов (папка `loras`).
 
 ### 4.3 `model.ts` — карточка модели
 
 ```ts
+const vae = vaeLoader("ae.safetensors");
+
 export const zImageTurbo = defineModel({
     id: "z-image-turbo",
     name: "Z-Image Turbo",
@@ -135,30 +178,91 @@ export const zImageTurbo = defineModel({
     strengths: ["Отличный реализм кожи", "Мало шагов — быстрая генерация"],
     capabilities: ["TEXT_TO_IMAGE"],
     license: "Apache 2.0",
-    variants: {
-        nvidia: { status: "ok", vramGb: 16, diskGb: 21, speed: "fast", secondsPerImage: 10 },
-        mac: {
-            status: "ok", vramGb: 13, diskGb: 12, speed: "medium", secondsPerImage: 75,
-            note: "Сжатая версия Q8 (GGUF)",
+    // Версии весов: первая — по умолчанию. nodes подменяют загрузчики во ВСЕХ воркфлоу модели
+    weights: [
+        {
+            id: "gguf-q8",
+            label: "GGUF Q8 (сжатая)",
+            vramGb: 13, diskGb: 12,
+            note: "Для Mac 24 ГБ",
+            files: [
+                file("unet_gguf", "z_image_turbo-Q8_0.gguf"),
+                file("clip_gguf", "Qwen3-4B-Q8_0.gguf"),
+                file("vae", "ae.safetensors"),
+            ],
+            nodes: {
+                "72": ggufUnet("z_image_turbo-Q8_0.gguf"),
+                "73": ggufClip("Qwen3-4B-Q8_0.gguf", "lumina2"),
+                "63": vae,
+            },
         },
-    },
-    workflow: zImageTurboWorkflow,
+        // { id: "bf16", label: "BF16 (полная)", … unetLoader(…), clipLoader(…) }
+    ],
+    // Настройки и «мои» значения по умолчанию (к ним сбрасывает SUPERADMIN)
+    settings: [
+        stepsSetting(8, { min: 1, max: 30 }),
+        cfgSetting(1, { min: 1, max: 5 }),
+        samplerSetting("res_multistep"),
+        schedulerSetting("simple"),
+        shiftSetting(3, { min: 1, max: 10 }),
+    ],
+    workflows: { TEXT_TO_IMAGE: zImageTurboWorkflow },
 });
 ```
 
 - **`capabilities`** — что умеет: `TEXT_TO_IMAGE` (фото по тексту), `IMAGE_EDIT`, `LORA_TRAINING`,
   `IMAGE_TO_VIDEO`; помощники — `CAPTION` (описание фото), `UPSCALE`, `DETAIL`, `SEGMENT`, `POSE`,
-  `BG_REMOVE`. От этого зависит, где модель появится (окно «Сгенерировать» берёт `TEXT_TO_IMAGE`,
-  «Описать фото» — `CAPTION` с `describeTasks`).
-- **`variants`** — отдельно для Mac и NVIDIA (какой профиль сейчас — переменная `COMPUTE_PROFILE`):
-  - `status`: `ok` — работает; `experimental` — запускается, но медленно/с ограничениями; `unsupported` —
-    на этом железе не запустится, включить нельзя;
-  - `vramGb`, `diskGb` — примерно, для каталога;
-  - `secondsPerImage` — сколько секунд на одно фото: по нему окно генерации показывает оценку времени.
-    Замерьте по второму запуску в ComfyUI (первый — с загрузкой модели);
-  - `note` — пояснение, которое видно в каталоге.
-- **`license`** — лицензия весов. Если она запрещает коммерческое использование — платформу с этой моделью
-  нельзя продавать / отдавать для заработка (это видно в каталоге).
+  `BG_REMOVE`. От этого зависит, где модель появится.
+- **`workflows`** — воркфлоу на каждое действие. Действие без воркфлоу на «Базовых моделях» помечено
+  «не подключено» (пунктиром), в окнах модель видна серой; модель совсем без воркфлоу — «Не подключена».
+- **`weights`** — версии весов (GGUF / INT8 / BF16 / FP8…). Железо платформа больше не различает: какая
+  версия используется, выбирает SUPERADMIN (по умолчанию — первая), а сайт сам проверяет у ComfyUI,
+  какие файлы скачаны (`GET /models/{folder}`). У каждой версии:
+  - `files` — какие файлы должны лежать в ComfyUI (список + имя) — для пометки «скачана / не скачана».
+    Список — как в `GET /models/{folder}` ComfyUI: `diffusion_models`, `text_encoders`, `vae`, а `.gguf`
+    ComfyUI-GGUF показывает отдельно — `unet_gguf` и `clip_gguf` (физически файлы в тех же папках);
+    модель, которая скачивается сама (Florence), — `files: []` и `autoDownload: true`;
+  - `nodes` — ноды-загрузчики по id: класс и файлы (`ggufUnet`, `ggufClip`, `unetLoader`, `clipLoader`,
+    `vaeLoader` из `registry/presets.ts`). Провода нод не трогаются. Id нод должны быть одинаковыми во всех
+    воркфлоу модели — иначе API не запустится и напишет, что не так;
+  - `vramGb`, `diskGb`, `note` — справка. Тяжёлым версиям пишите честно: «только для NVIDIA 48 ГБ»,
+    «подкачка, очень медленно».
+- **`settings`** — какие настройки можно менять, значения по умолчанию и **границы этой модели**:
+  `stepsSetting(n, { min, max })`, `cfgSetting(x, …)`, `guidanceSetting(x, …)` (FLUX), `samplerSetting(...)`,
+  `schedulerSetting(...)`, `shiftSetting(x, …)`, `referenceMegapixelsSetting(x, …)` или свои
+  `{ key, kind, default, min, max, step, options }`. Настройке, которой нужны файлы (например, расширитель промпта),
+  добавьте `requiresFiles` — без них её не включить. Расширитель промпта — `upsampler` в воркфлоу (пример: Klein; если текст пользователя сначала вставляется в шаблон, а ответ — JSON, как у MiniMax H3, — поля `entry` и `output`). Значения по умолчанию берите из шаблона ComfyUI — они проверены
+  авторами; границы — широкие, но без заведомой поломки (Turbo: cfg до 5). Описывайте настройки и версии весов
+  **сразу**, даже если воркфлоу ещё нет: SUPERADMIN сможет выставить значения заранее.
+- **`license`** — лицензия весов (на сайте не показывается — справка для вас). Если она запрещает
+  коммерческое использование — платформу с этой моделью нельзя продавать / отдавать для заработка.
+
+### 4.3а Обучение LoRA — рецепт AI-Toolkit (`training`)
+
+Обучение не идёт через воркфлоу ComfyUI: его делает AI-Toolkit, а в реестре — только рецепт
+(тип `AiToolkitRecipe`, конфиг собирает `registry/training.ts`):
+
+```ts
+capabilities: ["LORA_TRAINING", "TEXT_TO_IMAGE"],
+settings: [ ...настройки генерации, ...trainingSettings({ trainRank: 32 }) ],
+training: {
+    aiToolkit: {
+        arch: "zimage",                    // код обучения в AI-Toolkit (extensions_built_in/diffusion_models)
+        nameOrPath: "Tongyi-MAI/Z-Image",  // откуда веса (HF или путь на машине с AI-Toolkit)
+        // extrasNameOrPath, assistantLoraPath (адаптер для Turbo), model, train — по пресету модели в AI-Toolkit
+        train: { timestep_type: "weighted" },
+        sample: { sampler: "flowmatch", steps: 25, guidance: 4, width: 768, height: 1024 },
+        download: { diskGb: 20, note: "что скачает при первом обучении" },
+    },
+},
+```
+
+- `arch`, `nameOrPath`, поля `model`/`train` — смотреть пресет модели в AI-Toolkit
+  (`extensions_built_in/diffusion_models/ui.tsx`, блок `defaults`).
+- `trainingSettings()` — все настройки обучения (`train*`), у модели меняются только значения по умолчанию.
+  При старте проверяется: рецепт есть ⇔ есть умение `LORA_TRAINING` и все `train*`.
+- Версии весов ComfyUI в обучении не участвуют — AI-Toolkit берёт веса сам. Перед первым обучением — таблица скачивания.
+- LoRA работает только со своей моделью (и частично — с её Turbo / дообученными версиями).
 
 ### 4.4 Добавить в список
 
@@ -230,7 +334,9 @@ export const AI_MODELS: readonly ModelDefinition[] = [
 - [ ] Воркфлоу работает в ComfyUI по кнопке **Run**, есть нода-вывод
 - [ ] Export (API) → `registry/<id>/workflow-api.json`
 - [ ] `workflow.ts`: привязаны нужные параметры, решено `supportsNegative` (и `describeTasks` для описания)
-- [ ] `model.ts`: умения, лицензия, варианты Mac/NVIDIA, `secondsPerImage` замерен
+- [ ] `model.ts`: умения, лицензия, версии весов (файлы, загрузчики, память, диск, пояснение), настройки
 - [ ] Строка в `registry/index.ts`, API запустился без ошибок реестра
+- [ ] Каждый новый файл — строка в `registry/sources.ts` (откуда качать: Hugging Face / Civitai); новая нода — в `engines.json` проекта `ai-engines`
+- [ ] В `ai-engines`: `npm run sync` → коммит и пуш; на рабочей машине — `update.cmd` (см. README `ai-engines`)
 - [ ] Модель включена в «Базовых моделях» (и выбрана по умолчанию, если нужно)
 - [ ] Пробная генерация / описание прошли

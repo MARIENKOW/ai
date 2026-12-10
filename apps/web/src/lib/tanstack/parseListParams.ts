@@ -25,7 +25,11 @@ export function parseListParams<P extends Record<string, unknown>>(
 
     for (const k of Object.keys(defaults) as (keyof P & string)[]) {
         const cell = raw[k];
-        const str = Array.isArray(cell) ? String(cell[0]) : typeof cell === "string" ? cell : undefined;
+        const str = Array.isArray(cell)
+            ? String(cell[0])
+            : typeof cell === "string"
+              ? cell
+              : undefined;
         if (str === undefined) continue;
         const def = defaults[k];
         if (typeof def === "number") {

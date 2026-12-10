@@ -11,6 +11,10 @@ import { RequestContextModule } from "@/common/request-context/request-context.m
 @Module({
     imports: [PrismaModule, MailerModule, RequestContextModule],
     controllers: [AdminInvitationController, AdminInvitationAcceptController],
-    providers: [AdminInvitationService, AdminInvitationAcceptService, HashService],
+    providers: [
+        AdminInvitationService,
+        AdminInvitationAcceptService,
+        HashService,
+    ],
 })
 export class AdminInvitationModule {}

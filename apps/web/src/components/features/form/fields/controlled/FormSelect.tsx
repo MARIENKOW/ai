@@ -40,7 +40,7 @@ export default function FormSelect<T extends FieldValues>({
                 <StyledTextField
                     select
                     variant={variant}
-                    label={t(label)}
+                    label={t(label as MessageKeyType)}
                     error={!!error}
                     {...props}
                     {...field}

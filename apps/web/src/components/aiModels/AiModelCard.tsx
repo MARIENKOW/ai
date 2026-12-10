@@ -3,46 +3,40 @@
 import { Box, Switch } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import CheckIcon from "@mui/icons-material/Check";
-import MemoryIcon from "@mui/icons-material/Memory";
-import StorageIcon from "@mui/icons-material/Storage";
-import SpeedIcon from "@mui/icons-material/Speed";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { useTranslations } from "next-intl";
+import TuneIcon from "@mui/icons-material/Tune";
+import { useRouter } from "@/i18n/navigation";
+import { StyledButton } from "@/components/ui/StyledButton";
 import { AiModelDto } from "@myorg/shared/dto";
 import { StyledTypography } from "@/components/ui/StyledTypography";
 import { StyledChip } from "@/components/ui/StyledChip";
 import { StyledTooltip } from "@/components/ui/StyledTooltip";
 import { StyledDivider } from "@/components/ui/StyledDivider";
 import { AiModelStatusChip } from "@/components/aiModels/AiModelStatusChip";
+import { AiModelWeights } from "@/components/aiModels/AiModelWeights";
 import { useToggleAiModel } from "@/hooks/tanstack/useAiModels";
 
-function Resource({ icon, label }: { icon: React.ReactNode; label: string }) {
-    return (
-        <Box
-            display="flex"
-            alignItems="center"
-            gap={0.5}
-            color="text.secondary"
-            sx={{ "& svg": { fontSize: 16 } }}
-        >
-            {icon}
-            <StyledTypography variant="caption">{label}</StyledTypography>
-        </Box>
-    );
-}
-
-export function AiModelCard({ model }: { model: AiModelDto }) {
+/**
+ * Карточка модели. configureHref — кнопка «Настроить» (страница модели);
+ * на самой странице модели её нет
+ */
+export function AiModelCard({
+    model,
+    configureHref,
+}: {
+    model: AiModelDto;
+    configureHref?: string;
+}) {
     const t = useTranslations();
+    const router = useRouter();
     const { mutate, isPending } = useToggleAiModel();
-
-    const unsupported = model.status === "unsupported";
-    const { vramGb, diskGb, speed, note } = model.resources;
 
     const toggle = (
         <Switch
             checked={model.enabled}
-            disabled={unsupported || isPending}
+            disabled={isPending}
             onChange={(_, enabled) => mutate({ id: model.id, enabled })}
             slotProps={{ input: { "aria-label": model.name } }}
         />
@@ -72,7 +66,6 @@ export function AiModelCard({ model }: { model: AiModelDto }) {
                 gap={1.5}
                 p={2}
                 pb={1.5}
-                sx={{ opacity: unsupported ? 0.6 : 1 }}
             >
                 <Box flex={1} minWidth={0}>
                     <StyledTypography
@@ -83,19 +76,10 @@ export function AiModelCard({ model }: { model: AiModelDto }) {
                         {model.name}
                     </StyledTypography>
                     <Box mt={0.75}>
-                        <AiModelStatusChip status={model.status} />
+                        <AiModelStatusChip connected={model.connected} />
                     </Box>
                 </Box>
-                {unsupported ? (
-                    <StyledTooltip
-                        title={t("pages.admin.aiModels.status.unsupportedHint")}
-                        placement="top"
-                    >
-                        <span>{toggle}</span>
-                    </StyledTooltip>
-                ) : (
-                    toggle
-                )}
+                {toggle}
             </Box>
 
             <Box
@@ -137,90 +121,88 @@ export function AiModelCard({ model }: { model: AiModelDto }) {
                 )}
 
                 <Box display="flex" flexWrap="wrap" gap={0.75}>
-                    {model.capabilities.map((c) => (
-                        <StyledChip
-                            key={c}
-                            size="small"
-                            label={t(`pages.admin.aiModels.capability.${c}`)}
-                            icon={
-                                model.defaultFor.includes(c) ? (
-                                    <StarRoundedIcon />
-                                ) : undefined
-                            }
-                            color={
-                                model.defaultFor.includes(c)
-                                    ? "primary"
-                                    : "default"
-                            }
-                            variant={
-                                model.defaultFor.includes(c)
-                                    ? "filled"
-                                    : "outlined"
-                            }
-                        />
-                    ))}
+                    {model.capabilities.map((c) => {
+                        const isDefault = model.defaultFor.includes(c);
+                        // Модель подключена, но не для этого действия (например, обучение — позже)
+                        const partial =
+                            model.connected && !model.connectedFor.includes(c);
+                        const chip = (
+                            <StyledChip
+                                key={c}
+                                size="small"
+                                label={t(
+                                    `pages.admin.aiModels.capability.${c}`,
+                                )}
+                                icon={
+                                    isDefault ? (
+                                        <StarRoundedIcon />
+                                    ) : partial ? (
+                                        <LinkOffIcon />
+                                    ) : undefined
+                                }
+                                color={isDefault ? "primary" : "default"}
+                                variant={isDefault ? "filled" : "outlined"}
+                                sx={
+                                    partial
+                                        ? {
+                                              borderStyle: "dashed",
+                                              opacity: 0.7,
+                                          }
+                                        : undefined
+                                }
+                            />
+                        );
+                        return partial ? (
+                            <StyledTooltip
+                                key={c}
+                                title={t(
+                                    "pages.admin.aiModels.status.capabilityNotConnected",
+                                )}
+                                placement="top"
+                            >
+                                {chip}
+                            </StyledTooltip>
+                        ) : (
+                            chip
+                        );
+                    })}
                 </Box>
 
-                {note && (
-                    <Box
-                        display="flex"
-                        gap={0.75}
-                        alignItems="flex-start"
-                        color="text.secondary"
-                    >
-                        <InfoOutlinedIcon sx={{ fontSize: 16, mt: "2px" }} />
-                        <StyledTypography variant="caption">
-                            {note}
-                        </StyledTypography>
-                    </Box>
-                )}
+                <AiModelWeights
+                    weights={model.weights}
+                    current={
+                        model.connected
+                            ? (model.defaultWeights ?? undefined)
+                            : undefined
+                    }
+                />
             </Box>
 
-            {/* Подвал: ресурсы и лицензия */}
-            <StyledDivider />
-            <Box
-                display="flex"
-                flexWrap="wrap"
-                alignItems="center"
-                columnGap={2}
-                rowGap={0.5}
-                px={2}
-                py={1.25}
-            >
-                {vramGb !== null && (
-                    <Resource
-                        icon={<MemoryIcon />}
-                        label={t("pages.admin.aiModels.resources.vram", {
-                            value: vramGb,
-                        })}
-                    />
-                )}
-                {diskGb !== null && (
-                    <Resource
-                        icon={<StorageIcon />}
-                        label={t("pages.admin.aiModels.resources.disk", {
-                            value: diskGb,
-                        })}
-                    />
-                )}
-                {speed && (
-                    <Resource
-                        icon={<SpeedIcon />}
-                        label={t(`pages.admin.aiModels.speed.${speed}`)}
-                    />
-                )}
-                {model.license && (
-                    <StyledTypography
-                        variant="caption"
-                        color="text.disabled"
-                        sx={{ ml: "auto" }}
+            {/* Подвал: «Настроить» */}
+            {configureHref && (
+                <>
+                    <StyledDivider />
+                    <Box
+                        display="flex"
+                        flexWrap="wrap"
+                        alignItems="center"
+                        columnGap={2}
+                        rowGap={0.5}
+                        px={2}
+                        py={1.25}
                     >
-                        {t("pages.admin.aiModels.license", {
-                            license: model.license,
-                        })}
-                    </StyledTypography>
-                )}
-            </Box>
+                        <StyledButton
+                            size="small"
+                            variant="outlined"
+                            startIcon={<TuneIcon />}
+                            onClick={() => router.push(configureHref)}
+                            sx={{ ml: "auto" }}
+                        >
+                            {t("pages.admin.aiModels.page.configure")}
+                        </StyledButton>
+                    </Box>
+                </>
+            )}
         </Box>
     );
 }

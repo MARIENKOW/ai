@@ -16,4 +16,5 @@ export * from "./TaskDto";
 export * from "./AiModelDto";
 export * from "./PersonaDto";
 export * from "./PersonaDatasetDto";
-export * from "./PersonaModelDto";
+export * from "./LoraDto";
+export * from "./ModelLoraDto";

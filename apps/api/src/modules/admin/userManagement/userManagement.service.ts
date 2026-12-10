@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
-import { UserManagementDto, PagedResult, SessionUserViewDto } from "@myorg/shared/dto";
+import {
+    UserManagementDto,
+    PagedResult,
+    SessionUserViewDto,
+} from "@myorg/shared/dto";
 import { mapImage } from "@/infrastructure/file/img/image.mapper";
 import { mapSessionUserView } from "@/modules/auth/user/session/session.user.mapper";
 import { Prisma } from "@/generated/prisma";
@@ -36,7 +40,10 @@ export class UserManagementService {
     }
 
     private async findUser(id: string): Promise<UserWithData> {
-        const user = await this.prisma.user.findUnique({ where: { id }, include });
+        const user = await this.prisma.user.findUnique({
+            where: { id },
+            include,
+        });
         if (!user) throw new NotFoundException();
         return user;
     }
@@ -50,9 +57,9 @@ export class UserManagementService {
         query: string = "",
     ): Promise<PagedResult<UserManagementDto>> {
         const q = query.trim();
-        const validSortBy = (["createdAt", "lastLoginAt", "lastSeenAt"] as const).includes(
-            sortBy as "createdAt" | "lastLoginAt" | "lastSeenAt",
-        )
+        const validSortBy = (
+            ["createdAt", "lastLoginAt", "lastSeenAt"] as const
+        ).includes(sortBy as "createdAt" | "lastLoginAt" | "lastSeenAt")
             ? (sortBy as "createdAt" | "lastLoginAt" | "lastSeenAt")
             : "createdAt";
 
@@ -87,13 +94,21 @@ export class UserManagementService {
 
     async block(id: string): Promise<UserManagementDto> {
         await this.findUser(id);
-        const updated = await this.prisma.user.update({ where: { id }, data: { status: "BLOCKED" }, include });
+        const updated = await this.prisma.user.update({
+            where: { id },
+            data: { status: "BLOCKED" },
+            include,
+        });
         return this.map(updated);
     }
 
     async activate(id: string): Promise<UserManagementDto> {
         await this.findUser(id);
-        const updated = await this.prisma.user.update({ where: { id }, data: { status: "ACTIVE" }, include });
+        const updated = await this.prisma.user.update({
+            where: { id },
+            data: { status: "ACTIVE" },
+            include,
+        });
         return this.map(updated);
     }
 
@@ -111,7 +126,9 @@ export class UserManagementService {
     }
 
     async deleteSession(sessionId: string): Promise<void> {
-        const session = await this.prisma.sessionUser.findUnique({ where: { id: sessionId } });
+        const session = await this.prisma.sessionUser.findUnique({
+            where: { id: sessionId },
+        });
         if (!session) throw new NotFoundException();
         await this.prisma.sessionUser.delete({ where: { id: sessionId } });
     }
@@ -121,9 +138,16 @@ export class UserManagementService {
         await this.prisma.sessionUser.deleteMany({ where: { userId } });
     }
 
-    async updateNote(id: string, { note }: UpdateNoteUserManagementDtoOutput): Promise<UserManagementDto> {
+    async updateNote(
+        id: string,
+        { note }: UpdateNoteUserManagementDtoOutput,
+    ): Promise<UserManagementDto> {
         await this.findUser(id);
-        const updated = await this.prisma.user.update({ where: { id }, data: { note: note ?? null }, include });
+        const updated = await this.prisma.user.update({
+            where: { id },
+            data: { note: note ?? null },
+            include,
+        });
         return this.map(updated);
     }
 }

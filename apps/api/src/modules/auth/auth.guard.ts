@@ -102,7 +102,6 @@ export class AuthGuard implements CanActivate {
         return null;
     }
 
-
     // Проверяем что роль актора входит в разрешённые для этого роута
     private assertRoleAllowed(actor: Actor, allowedRoles: AuthRole[]): void {
         if (actor.type === "USER" && allowedRoles.includes("USER")) return;

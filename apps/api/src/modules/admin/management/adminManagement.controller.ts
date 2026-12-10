@@ -13,7 +13,11 @@ import { Auth } from "@/modules/auth/decorators/auth.decorator";
 import { ENDPOINT, FULL_PATH_ENDPOINT } from "@myorg/shared/endpoints";
 import { ZodValidationPipe } from "@/common/pipe/zod-validation";
 import { AdminManagementService } from "@/modules/admin/management/adminManagement.service";
-import { AdminManagementDto, PagedResult, SessionAdminViewDto } from "@myorg/shared/dto";
+import {
+    AdminManagementDto,
+    PagedResult,
+    SessionAdminViewDto,
+} from "@myorg/shared/dto";
 import {
     UpdateNoteAdminManagementSchema,
     UpdateNoteAdminManagementDtoOutput,

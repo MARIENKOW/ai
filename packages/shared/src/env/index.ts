@@ -1,8 +1,19 @@
 import { z } from "zod";
 import { Email, Password } from "../form/fields";
-import { COMPUTE_PROFILES } from "../dto/AiModelDto";
 
 const boolStr = z.enum(["true", "false"]).transform((v) => v === "true");
+/**
+ * Адрес на этой же машине (127.0.0.1 / localhost) из контейнера Docker: там это сам контейнер —
+ * подменяем на имя хоста (DOCKER_HOST_ALIAS, его задаёт docker-compose.yml). Другие адреса — как есть
+ */
+const onHost = (url: string, alias: string): string => {
+    if (!alias) return url;
+    const u = new URL(url);
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(u.hostname)) return url;
+    u.hostname = alias;
+    return u.toString().replace(/\/$/, "");
+};
+
 const csvString = z.string().transform((v) =>
     v
         .split(",")
@@ -31,10 +42,19 @@ export const serverEnvSchema = z
         REDIS_PORT: z.coerce.number().int().positive().default(6379),
         REDIS_PASSWORD: z.string().min(16),
 
-        // Железо для моделей: mac — эксперименты, nvidia — полноценно
-        COMPUTE_PROFILE: z.enum(COMPUTE_PROFILES).default("mac"),
-        // Движок генерации ComfyUI: dev — http://127.0.0.1:8188, в Docker — host.docker.internal (docker-compose.yml)
+        // Движок генерации ComfyUI — один адрес и для pnpm dev, и для Docker
+        // (127.0.0.1 в Docker сам становится адресом хоста — DOCKER_HOST_ALIAS)
         COMFYUI_URL: z.string().url().default("http://127.0.0.1:8188"),
+
+        // Обучение LoRA — AI-Toolkit (Ostris), его HTTP API; адрес — как у ComfyUI.
+        // Токен — если у AI-Toolkit задан AI_TOOLKIT_AUTH
+        AITOOLKIT_URL: z.string().url().default("http://127.0.0.1:8675"),
+        AITOOLKIT_TOKEN: z.string().default(""),
+        /**
+         * Папка моделей AI-Toolkit на его машине (например C:/Users/Shadow/ai-toolkit/models).
+         * Задана — обучение берёт базовую модель оттуда (AiToolkitRecipe.local), не качая с HF
+         */
+        AITOOLKIT_MODELS_DIR: z.string().default(""),
 
         // SMTP
         SMTP_HOST: z.string().min(1),
@@ -56,7 +76,7 @@ export const serverEnvSchema = z
         // Google OAuth
         GOOGLE_CLIENT_ID: z.string().min(1),
         GOOGLE_CLIENT_SECRET: z.string().min(1),
-        
+
         FILE_SECRET: z.string().min(1),
 
         SUPERADMIN_EMAIL: Email.or(z.literal("")),
@@ -66,10 +86,19 @@ export const serverEnvSchema = z
         HTTPS: boolStr.default(false),
         ALLOWED_ORIGIN: csvString,
         SERVER_PORT: z.coerce.number().int().positive(),
+        /**
+         * Роль процесса: all — API и исполнитель задач (по умолчанию, dev),
+         * api — только HTTP, worker — только задачи (отдельный контейнер)
+         */
+        APP_ROLE: z.enum(["all", "api", "worker"]).default("all"),
         API_ORIGIN_SERVER: z.string(),
+        /** Имя хоста из контейнера (host.docker.internal) — задаёт docker-compose.yml; вне Docker пусто */
+        DOCKER_HOST_ALIAS: z.string().default(""),
     })
     .transform((data) => ({
         ...data,
+        COMFYUI_URL: onHost(data.COMFYUI_URL, data.DOCKER_HOST_ALIAS),
+        AITOOLKIT_URL: onHost(data.AITOOLKIT_URL, data.DOCKER_HOST_ALIAS),
         DB_URL: `${data.DB_PROVIDER}://${data.DB_USER}:${data.DB_PASSWORD}@${data.DB_HOST}:${data.DB_PORT}/${data.DB_DATABASE}`,
     }));
 

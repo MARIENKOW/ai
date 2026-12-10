@@ -6,14 +6,15 @@ import {
     COMFYUI_LOST_CHECKS,
     COMFYUI_LOST_RESUBMITS,
     COMFYUI_PROBE_TIMEOUT_MS,
-    COMFYUI_RECONNECT_ATTEMPTS,
-    COMFYUI_RECONNECT_DELAY_MS,
+    COMFYUI_OUTPUT_PROBE_MAX,
+    COMFYUI_RECONNECT_FAST_MS,
+    COMFYUI_RECONNECT_FAST_TRIES,
+    COMFYUI_RECONNECT_SLOW_MS,
     COMFYUI_HISTORY_POLL_MS,
     COMFYUI_HISTORY_WAIT_MS,
     COMFYUI_ERROR_BODY_MAX,
     COMFYUI_POLL_INTERVAL_MS,
     COMFYUI_REQUEST_TIMEOUT_MS,
-    COMFYUI_RUN_TIMEOUT_MS,
     COMFYUI_WS_CONNECT_TIMEOUT_MS,
 } from "@/infrastructure/comfyui/comfyui.config";
 import {
@@ -54,6 +55,19 @@ const errorText = (value: unknown): string =>
  * отмена, скачивание и загрузка картинок. Ничего не знает о персонах и наборах.
  * Адрес — COMFYUI_URL (dev: 127.0.0.1:8188, Docker: host.docker.internal, прод: RunPod).
  */
+/** Файл в папке моделей ComfyUI: имя (как в нодах), путь на диске и размер (если отдал) */
+export interface ComfyModelFile {
+    name: string;
+    path: string | null;
+    size: number | null;
+}
+
+/** Папка + имя файла (может быть с подпапкой) — с разделителем, как в пути папки */
+const joinDiskPath = (base: string, name: string): string => {
+    const sep = base.includes("\\") ? "\\" : "/";
+    return `${base.replace(/[\\/]+$/, "")}${sep}${name.replace(/[\\/]/g, sep)}`;
+};
+
 @Injectable()
 export class ComfyUiService {
     private readonly logger = new Logger(ComfyUiService.name);
@@ -66,6 +80,121 @@ export class ComfyUiService {
             this.request<ComfyQueue>("/queue"),
         ]);
         return { stats, queue };
+    }
+
+    /**
+     * Файлы в папке моделей ComfyUI (GET /models/{folder}: diffusion_models, text_encoders, vae).
+     * Бросает ComfyUiError, если не отвечает
+     */
+    async listModels(folder: string): Promise<string[]> {
+        const list = await this.request<unknown>(
+            `/models/${encodeURIComponent(folder)}`,
+            { timeoutMs: COMFYUI_PROBE_TIMEOUT_MS },
+        );
+        return Array.isArray(list)
+            ? list.filter((name): name is string => typeof name === "string")
+            : [];
+    }
+
+    /**
+     * Файлы в папке моделей с настоящим путём на диске и размером (ComfyUI /experiment/models:
+     * папки по типам + у файла pathIndex). Нет этих ручек (старый ComfyUI) — только имена.
+     * Бросает ComfyUiError, если ComfyUI не отвечает
+     */
+    async listModelFiles(folder: string): Promise<ComfyModelFile[]> {
+        try {
+            const [folders, list] = await Promise.all([
+                this.modelFolders(),
+                this.request<unknown>(
+                    `/experiment/models/${encodeURIComponent(folder)}`,
+                    { timeoutMs: COMFYUI_PROBE_TIMEOUT_MS },
+                ),
+            ]);
+            if (Array.isArray(list)) {
+                const bases = folders.get(folder) ?? [];
+                const seen = new Set<string>();
+                const files: ComfyModelFile[] = [];
+                for (const item of list as Record<string, unknown>[]) {
+                    const name = item?.name;
+                    if (typeof name !== "string" || seen.has(name)) continue;
+                    // Одно имя в нескольких папках — ComfyUI берёт первую
+                    seen.add(name);
+                    const base =
+                        typeof item.pathIndex === "number"
+                            ? bases[item.pathIndex]
+                            : undefined;
+                    files.push({
+                        name,
+                        path: base ? joinDiskPath(base, name) : null,
+                        size: typeof item.size === "number" ? item.size : null,
+                    });
+                }
+                return files;
+            }
+        } catch {
+            // Ниже — обычный список (он же скажет, если ComfyUI не отвечает)
+        }
+        const names = await this.listModels(folder);
+        return names.map((name) => ({ name, path: null, size: null }));
+    }
+
+    private foldersCache: {
+        at: number;
+        folders: Map<string, string[]>;
+    } | null = null;
+
+    /** Папки на диске по типам моделей (/experiment/models; кэш на минуту) */
+    private async modelFolders(): Promise<Map<string, string[]>> {
+        if (this.foldersCache && Date.now() - this.foldersCache.at < 60_000) {
+            return this.foldersCache.folders;
+        }
+        const list = await this.request<unknown>("/experiment/models", {
+            timeoutMs: COMFYUI_PROBE_TIMEOUT_MS,
+        });
+        const folders = new Map<string, string[]>();
+        if (Array.isArray(list)) {
+            for (const item of list as Record<string, unknown>[]) {
+                if (
+                    typeof item?.name === "string" &&
+                    Array.isArray(item.folders)
+                ) {
+                    folders.set(
+                        item.name,
+                        item.folders.filter(
+                            (f): f is string => typeof f === "string",
+                        ),
+                    );
+                }
+            }
+        }
+        this.foldersCache = { at: Date.now(), folders };
+        return folders;
+    }
+
+    private nodeTypesCache: { at: number; types: Set<string> } | null = null;
+
+    /**
+     * Какие типы нод установлены в ComfyUI (/object_info; кэш на минуту — ответ большой).
+     * Не ответил — null (проверить нельзя, запуск сам скажет)
+     */
+    async nodeTypes(): Promise<Set<string> | null> {
+        if (
+            this.nodeTypesCache &&
+            Date.now() - this.nodeTypesCache.at < 60_000
+        ) {
+            return this.nodeTypesCache.types;
+        }
+        try {
+            const info = await this.request<Record<string, unknown>>(
+                "/object_info",
+                { timeoutMs: COMFYUI_PROBE_TIMEOUT_MS * 3 },
+            );
+            const types = new Set(Object.keys(info ?? {}));
+            this.nodeTypesCache = { at: Date.now(), types };
+            return types;
+        } catch {
+            return null;
+        }
     }
 
     /** Жив ли ComfyUI (быстро, без исключений) */
@@ -98,15 +227,16 @@ export class ComfyUiService {
         workflow: ComfyWorkflow,
         options: ComfyRunOptions = {},
     ): Promise<ComfyRunResult> {
-        // ComfyUI перезапустили посреди работы — задание пропало: отправляем его ещё раз
+        // ComfyUI перезапустили посреди работы — задание пропало: если картинка успела
+        // сохраниться под нашим именем — берём её, иначе отправляем задание ещё раз
         for (let attempt = 0; ; attempt++) {
             try {
                 return await this.runOnce(workflow, options);
             } catch (error) {
-                if (
-                    error instanceof ComfyUiLostError &&
-                    attempt < COMFYUI_LOST_RESUBMITS
-                ) {
+                if (!(error instanceof ComfyUiLostError)) throw error;
+                const found = await this.findOutputWait(options);
+                if (found) return found;
+                if (attempt < COMFYUI_LOST_RESUBMITS) {
                     this.logger.warn(
                         `Prompt lost (ComfyUI restarted) — resubmitting`,
                     );
@@ -125,14 +255,23 @@ export class ComfyUiService {
         signal?.throwIfAborted();
 
         const clientId = randomUUID();
+        // Свой id задания — сохраняется до отправки (см. beforeSubmit)
+        const ownPromptId = randomUUID();
+        await options.beforeSubmit?.(ownPromptId);
         let ws = await this.connect(clientId);
 
         let promptId: string;
         try {
-            const res = await this.submit(workflow, clientId, options, () => {
-                ws?.close();
-                return this.connect(clientId).then((next) => (ws = next));
-            });
+            const res = await this.submit(
+                workflow,
+                clientId,
+                ownPromptId,
+                options,
+                () => {
+                    ws?.close();
+                    return this.connect(clientId).then((next) => (ws = next));
+                },
+            );
             if (!res.prompt_id) {
                 throw new ComfyUiError("ComfyUI did not return prompt_id", {
                     response: res,
@@ -151,7 +290,10 @@ export class ComfyUiService {
             ws?.close();
         }
 
-        const entry = await this.waitHistory(promptId, signal);
+        const entry = await this.withEngine(
+            () => this.waitHistory(promptId, signal),
+            options,
+        );
         return {
             promptId,
             images: this.collectImages(entry),
@@ -160,35 +302,36 @@ export class ComfyUiService {
     }
 
     /**
-     * Отправить задание. ComfyUI не запущен (соединение отклонено) — переподключаемся по попыткам
-     * и отправляем снова. Таймаут ответа не повторяем: задание могло дойти — не дублируем.
+     * Отправить задание. ComfyUI не отвечает (соединение отклонено) — ждём его бесконечно
+     * (проверяя сами) и отправляем снова. Таймаут ответа — задание могло дойти: не дублируем,
+     * считаем отправленным с нашим id (дальше история скажет: есть / пропало → отправим снова)
      */
     private async submit(
         workflow: ComfyWorkflow,
         clientId: string,
+        promptId: string,
         options: ComfyRunOptions,
         reopen: () => Promise<unknown>,
     ): Promise<ComfyPromptResponse> {
-        try {
-            return await this.request<ComfyPromptResponse>("/prompt", {
-                method: "POST",
-                body: { prompt: workflow, client_id: clientId },
-                signal: options.signal,
-            });
-        } catch (error) {
-            if (
-                !(error instanceof ComfyUiUnavailableError) ||
-                error.details?.timedOut
-            ) {
-                throw error;
+        for (;;) {
+            try {
+                return await this.request<ComfyPromptResponse>("/prompt", {
+                    method: "POST",
+                    body: {
+                        prompt: workflow,
+                        client_id: clientId,
+                        prompt_id: promptId,
+                    },
+                    signal: options.signal,
+                });
+            } catch (error) {
+                if (!(error instanceof ComfyUiUnavailableError)) throw error;
+                if (error.details?.timedOut) {
+                    return { prompt_id: promptId } as ComfyPromptResponse;
+                }
+                await this.reconnect(options, error);
+                await reopen();
             }
-            await this.reconnect(options, error);
-            await reopen();
-            return this.request<ComfyPromptResponse>("/prompt", {
-                method: "POST",
-                body: { prompt: workflow, client_id: clientId },
-                signal: options.signal,
-            });
         }
     }
 
@@ -201,13 +344,98 @@ export class ComfyUiService {
         options: ComfyRunOptions = {},
     ): Promise<ComfyRunResult> {
         options.signal?.throwIfAborted();
-        await this.waitDone(promptId, null, options);
-        const entry = await this.waitHistory(promptId, options.signal);
+        try {
+            await this.waitDone(promptId, null, options);
+        } catch (error) {
+            // ComfyUI забыл задание (перезапускали) — может, картинка уже сохранена под нашим именем
+            if (error instanceof ComfyUiLostError) {
+                const found = await this.findOutputWait(options);
+                if (found) return found;
+            }
+            throw error;
+        }
+        const entry = await this.withEngine(
+            () => this.waitHistory(promptId, options.signal),
+            options,
+        );
         return {
             promptId,
             images: this.collectImages(entry),
             texts: this.collectTexts(entry),
         };
+    }
+
+    /**
+     * Скачать готовую картинку. ComfyUI пропал посреди скачивания — это не ошибка картинки,
+     * а обрыв: ждём его (бесконечно, проверяя сами) и скачиваем снова
+     */
+    downloadImageWait(
+        ref: Pick<ComfyImageRef, "filename" | "subfolder" | "type">,
+        options: ComfyRunOptions,
+    ): Promise<Buffer> {
+        return this.withEngine(
+            () => this.downloadImage(ref, options.signal),
+            options,
+        );
+    }
+
+    /** Действие с ComfyUI; не отвечает — ждём его (reconnect) и повторяем */
+    private async withEngine<T>(
+        fn: () => Promise<T>,
+        options: ComfyRunOptions,
+    ): Promise<T> {
+        for (;;) {
+            try {
+                return await fn();
+            } catch (error) {
+                if (!(error instanceof ComfyUiUnavailableError)) throw error;
+                if (options.signal?.aborted) throw error;
+                await this.reconnect(options, error);
+            }
+        }
+    }
+
+    /**
+     * Картинка этого задания по нашему имени (options.output): SaveImage пишет
+     * <prefix>_00001_.png, при повторной отправке — _00002_ и т.д.; берём последнюю.
+     * Нет имени или файла — null
+     */
+    private async findOutputWait(
+        options: ComfyRunOptions,
+    ): Promise<ComfyRunResult | null> {
+        const out = options.output;
+        if (!out) return null;
+        let last: ComfyImageRef | null = null;
+        for (let n = 1; n <= COMFYUI_OUTPUT_PROBE_MAX; n++) {
+            const ref: ComfyImageRef = {
+                filename: `${out.prefix}_${String(n).padStart(5, "0")}_.png`,
+                subfolder: out.subfolder,
+                type: "output",
+                nodeId: "",
+            };
+            const exists = await this.withEngine(async () => {
+                try {
+                    await this.downloadImage(ref, options.signal);
+                    return true;
+                } catch (error) {
+                    if (
+                        error instanceof ComfyUiError &&
+                        !(error instanceof ComfyUiUnavailableError) &&
+                        error.status === 404
+                    ) {
+                        return false;
+                    }
+                    throw error;
+                }
+            }, options);
+            if (!exists) break;
+            last = ref;
+        }
+        if (!last) return null;
+        this.logger.log(
+            `Prompt lost, but its image was found by name: ${last.subfolder}/${last.filename}`,
+        );
+        return { promptId: "", images: [last], texts: [] };
     }
 
     /** Убрать из очереди (если ждёт) и прервать (если выполняется) */
@@ -271,7 +499,6 @@ export class ComfyUiService {
             const finish = (error?: unknown) => {
                 if (finished) return;
                 finished = true;
-                clearTimeout(timeout);
                 signal?.removeEventListener("abort", onAbort);
                 if (error === undefined) resolve();
                 else
@@ -281,16 +508,6 @@ export class ComfyUiService {
                             : new Error("ComfyUI run failed", { cause: error }),
                     );
             };
-
-            const timeout = setTimeout(() => {
-                void this.cancel(promptId).catch(() => undefined);
-                finish(
-                    new ComfyUiError("ComfyUI run timed out", {
-                        promptId,
-                        timeoutMs: COMFYUI_RUN_TIMEOUT_MS,
-                    }),
-                );
-            }, COMFYUI_RUN_TIMEOUT_MS);
 
             const onAbort = () => {
                 void this.cancel(promptId).catch((e: unknown) =>
@@ -380,7 +597,7 @@ export class ComfyUiService {
                 if (!(error instanceof ComfyUiUnavailableError)) {
                     return error instanceof Error ? error : null;
                 }
-                // Короткий перезапуск переживаем (попытки по таймеру); закрыт надолго — ошибка
+                // ComfyUI пропал — ждём его (бесконечно, проверяя сами); отмена — через signal
                 try {
                     await this.reconnect(options, error, stopped);
                 } catch (failed) {
@@ -423,10 +640,11 @@ export class ComfyUiService {
     }
 
     /**
-     * ComfyUI не отвечает: COMFYUI_RECONNECT_ATTEMPTS попыток с шагом COMFYUI_RECONNECT_DELAY_MS.
-     * Перед каждой — onConnection({lost, attempt, nextAt}) для «попытка N из M через …».
-     * «Проверить сейчас» (onProbe) — внеочередная проверка: жив — продолжаем сразу,
-     * нет — ждём дальше, таймер и счётчик не меняются. Все попытки неудачны — ComfyUiUnavailableError.
+     * ComfyUI не отвечает: ждём бесконечно, проверяя сами — первые COMFYUI_RECONNECT_FAST_TRIES
+     * раз каждые COMFYUI_RECONNECT_FAST_MS, дальше каждые COMFYUI_RECONNECT_SLOW_MS. Перед каждой
+     * проверкой — onConnection({lost, since, attempt, nextAt}) для «не отвечает с … · проверка через …».
+     * «Проверить сейчас» (onProbe) — внеочередная проверка: жив — продолжаем сразу.
+     * Выход: ComfyUI ответил, stopped() или отмена (signal — бросает AbortError).
      */
     private async reconnect(
         { signal, onConnection, onProbe }: ComfyRunOptions,
@@ -444,17 +662,20 @@ export class ComfyUiService {
             }
             return online;
         });
+        this.logger.warn(
+            `ComfyUI is not responding — waiting for it (${(cause as Error | undefined)?.message ?? "no answer"})`,
+        );
         try {
-            for (
-                let attempt = 1;
-                attempt <= COMFYUI_RECONNECT_ATTEMPTS;
-                attempt++
-            ) {
+            for (let attempt = 1; ; attempt++) {
+                const delay =
+                    attempt <= COMFYUI_RECONNECT_FAST_TRIES
+                        ? COMFYUI_RECONNECT_FAST_MS
+                        : COMFYUI_RECONNECT_SLOW_MS;
                 onConnection?.({
                     state: "lost",
+                    since,
                     attempt,
-                    attempts: COMFYUI_RECONNECT_ATTEMPTS,
-                    nextAt: Date.now() + COMFYUI_RECONNECT_DELAY_MS,
+                    nextAt: Date.now() + delay,
                 });
                 await new Promise<void>((resolve) => {
                     const done = () => {
@@ -463,7 +684,7 @@ export class ComfyUiService {
                         wake = null;
                         resolve();
                     };
-                    const timer = setTimeout(done, COMFYUI_RECONNECT_DELAY_MS);
+                    const timer = setTimeout(done, delay);
                     signal?.addEventListener("abort", done, { once: true });
                     wake = done;
                 });
@@ -471,21 +692,12 @@ export class ComfyUiService {
                 if (stopped?.()) return;
                 if (restored || (await this.isOnline())) {
                     this.logger.log(
-                        `ComfyUI is back (${restored ? "check now" : `attempt ${attempt}`})`,
+                        `ComfyUI is back after ${Math.round((Date.now() - since) / 1000)} s (${restored ? "check now" : `check ${attempt}`})`,
                     );
                     onConnection?.({ state: "restored" });
                     return;
                 }
             }
-            throw new ComfyUiUnavailableError(
-                "ComfyUI stopped responding",
-                {
-                    url: this.baseUrl,
-                    attempts: COMFYUI_RECONNECT_ATTEMPTS,
-                    waitedMs: Date.now() - since,
-                },
-                { cause },
-            );
         } finally {
             unsubscribe?.();
         }

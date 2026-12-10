@@ -28,7 +28,7 @@ export default function FormTextField<T extends FieldValues>({
             {({ field, fieldState: { error } }) => (
                 <StyledTextField
                     variant={configVariant}
-                    label={label ? t(label) : ""}
+                    label={label ? t(label as MessageKeyType) : ""}
                     error={!!error}
                     {...textFildProps}
                     {...field}

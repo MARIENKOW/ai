@@ -1,0 +1,4 @@
+{
+    "caption": "Describe this photo as a caption for training an image model. Write one detailed paragraph in plain English: the person's apparent age range, hair, clothing, pose, expression, the setting, lighting and camera framing. Describe only what is visible. Do not start with \"This image shows\" or \"The image\". No lists, no markdown.",
+    "prompt": "Write a text-to-image prompt that would recreate this photo. One paragraph in English: subject, clothing, pose, setting, lighting, camera angle and photographic style. Output only the prompt itself — no preamble, no quotes, no markdown."
+}

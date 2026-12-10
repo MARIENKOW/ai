@@ -1,26 +1,20 @@
+import { randomUUID } from "node:crypto";
 import {
     BadRequestException,
     Injectable,
-    Logger,
     NotFoundException,
-    OnModuleInit,
 } from "@nestjs/common";
-import { InjectQueue } from "@nestjs/bullmq";
-import { Queue } from "bullmq";
 import { Prisma } from "@/generated/prisma";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
-import { QUEUE } from "@/infrastructure/queue/queue.config";
-import { isRedisConnectionError } from "@/infrastructure/queue/queue.utils";
 import { AdminActor, isSuperAdmin } from "@/modules/auth/auth.type";
 import { assertPersonaAccess } from "@/modules/persona/persona.access";
 import { TaskHandlerRegistry } from "@/modules/task/task-handler.registry";
 import { taskAccessWhere } from "@/modules/task/task.access";
 import {
     TASK_ERROR,
-    TASK_JOB_NAME,
-    TASK_JOB_OPTIONS,
+    TASK_PROBE_TIMEOUT_MS,
+    TASK_STALE_MS,
 } from "@/modules/task/task.config";
-import { serializeTaskError } from "@/modules/task/task.error";
 import { TaskEventsService } from "@/modules/task/task.events";
 import {
     mapTask,
@@ -28,17 +22,19 @@ import {
     TaskWithRelations,
 } from "@/modules/task/task.mapper";
 import { TaskRunner } from "@/modules/task/task.runner";
-import { TaskWatchdog } from "@/modules/task/task.watchdog";
-import { TaskError, TaskHandler, TaskJobData } from "@/modules/task/task.types";
+import { TaskError, TaskHandler } from "@/modules/task/task.types";
 import { ValidationException } from "@/common/exception/validation.exception";
 import { I18nService } from "nestjs-i18n";
 import { MessageStructure } from "@myorg/shared/i18n";
 import {
     ACTIVE_TASK_STATUSES,
+    MANUAL_RESUME_TASK_TYPES,
     PagedResult,
+    RESUME_TASK_STATUSES,
     RETRYABLE_TASK_STATUSES,
     TaskDto,
     TaskProbeDto,
+    TaskWorkersDto,
     TaskStatus,
     TaskType,
 } from "@myorg/shared/dto";
@@ -60,27 +56,20 @@ export interface TaskListQuery {
     ownerId?: string;
 }
 
+/**
+ * Задачи: создание, чтение, отмена, «Продолжить», «Повторить».
+ * Очередь — сама таблица tasks: создать задачу = записать строку «в очереди» и разбудить
+ * исполнителя (TaskRunner). Сигнал потеряется — исполнитель всё равно найдёт её опросом.
+ */
 @Injectable()
-export class TaskService implements OnModuleInit {
-    private readonly logger = new Logger(TaskService.name);
-
+export class TaskService {
     constructor(
         private prisma: PrismaService,
         private registry: TaskHandlerRegistry,
         private events: TaskEventsService,
         private runner: TaskRunner,
-        private watchdog: TaskWatchdog,
         private i18n: I18nService<MessageStructure>,
-        @InjectQueue(QUEUE.TASKS) private readonly queue: Queue<TaskJobData>,
     ) {}
-
-    onModuleInit() {
-        // Потерю соединения логирует RedisHealthService — здесь только прочие ошибки очереди
-        this.queue.on("error", (error: Error) => {
-            if (isRedisConnectionError(error)) return;
-            this.logger.error("Queue error", error.stack);
-        });
-    }
 
     // ── Создание ──────────────────────────────────────────────────────────────
 
@@ -114,9 +103,9 @@ export class TaskService implements OnModuleInit {
             include: taskInclude,
         });
 
-        // Сразу видна во всех открытых вкладках (статус «в очереди»)
+        // Сразу видна во всех открытых вкладках (статус «в очереди»); исполнитель — за дело
         this.events.publish(task.id);
-        await this.enqueue(task.id);
+        this.events.signal({ kind: "wake" });
         return this.get(actor, task.id);
     }
 
@@ -135,39 +124,15 @@ export class TaskService implements OnModuleInit {
             throw new ValidationException<Record<string, unknown>>({
                 root: [
                     {
-                        message: this.i18n.t(error.key as never),
+                        message: this.i18n.t(error.key as never, {
+                            args: error.details,
+                        }),
                         type: "error",
+                        // Чтобы интерфейс мог предложить действие (например, «Открыть настройки модели»)
+                        data: { key: error.key, ...error.details },
                     },
                 ],
             });
-        }
-    }
-
-    /** Поставить в BullMQ (jobId = id задачи — повторная постановка не дублирует) */
-    async enqueue(taskId: string): Promise<void> {
-        try {
-            await this.queue.add(
-                TASK_JOB_NAME,
-                { taskId },
-                { ...TASK_JOB_OPTIONS, jobId: taskId },
-            );
-        } catch (error) {
-            this.logger.error(
-                `Failed to enqueue task ${taskId}`,
-                (error as Error).stack,
-            );
-            await this.prisma.task.updateMany({
-                where: { id: taskId, status: "QUEUED" },
-                data: {
-                    status: "FAILED",
-                    error: TASK_ERROR.QUEUE_UNAVAILABLE,
-                    errorData: serializeTaskError(error, {
-                        where: "enqueue",
-                    }) as Prisma.InputJsonObject,
-                    finishedAt: new Date(),
-                },
-            });
-            this.events.publish(taskId);
         }
     }
 
@@ -235,7 +200,6 @@ export class TaskService implements OnModuleInit {
                 },
             });
             if (count > 0) {
-                await this.queue.remove(id).catch(() => undefined);
                 this.events.publish(id);
                 return this.get(actor, id);
             }
@@ -247,7 +211,8 @@ export class TaskService implements OnModuleInit {
             data: { cancelRequested: true },
         });
         if (count === 0) throw new BadRequestException("tasks.error.notActive");
-        this.runner.abortLocal(id);
+        // Исполнитель (в любом процессе) остановит сразу; сигнал потеряется — увидит на пульсе
+        this.events.signal({ kind: "cancel", taskId: id });
         this.events.publish(id);
         return this.get(actor, id);
     }
@@ -269,7 +234,7 @@ export class TaskService implements OnModuleInit {
                 where: { id, status: { in: [...ACTIVE_TASK_STATUSES] } },
                 data: { skipItems: { push: index } },
             });
-            this.runner.skipLocal(id, index);
+            this.events.signal({ kind: "skip", taskId: id, index });
             this.events.publish(id);
         }
         // Убрали всё, что ещё не готово — делать нечего: отменяем задачу сразу
@@ -299,29 +264,131 @@ export class TaskService implements OnModuleInit {
     }
 
     /**
-     * «Проверить сейчас»: если процесс, выполнявший задачу, пропал (нет пульса) — продолжить
-     * немедленно, не дожидаясь сторожа. Задача жива — просто вернуть как есть.
+     * «Проверить сейчас»: исполнитель пропал (нет пульса) — разбудить живых, кто-то из них
+     * заберёт задачу, как только аренда истечёт. Задача жива — вернуть как есть.
      */
     async check(actor: AdminActor, id: string): Promise<TaskDto> {
         await this.find(actor, id);
-        await this.watchdog.checkNow(id);
+        this.events.signal({ kind: "wake" });
         return this.get(actor, id);
     }
 
     /**
      * «Проверить сейчас», пока задача ждёт ComfyUI: внеочередная проверка, не сбивает
      * таймер попыток и не тратит попытку. Отвечает — задача сразу продолжает.
+     * Задача может идти в другом процессе (worker) — спрашиваем через Redis.
      */
     async probe(actor: AdminActor, id: string): Promise<TaskProbeDto> {
         const task = await this.find(actor, id);
         if (task.status !== "RUNNING") return { online: null };
-        return { online: await this.runner.probeLocal(id) };
+        const local = await this.runner.probeLocal(id);
+        if (local !== null) return { online: local };
+        return { online: await this.probeRemote(id) };
+    }
+
+    private probeRemote(taskId: string): Promise<boolean | null> {
+        const replyTo = randomUUID();
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => done(null), TASK_PROBE_TIMEOUT_MS);
+            const unsubscribe = this.events.onSignal((s) => {
+                if (s.kind === "probeReply" && s.replyTo === replyTo) {
+                    done(s.online);
+                }
+            });
+            const done = (online: boolean | null) => {
+                clearTimeout(timer);
+                unsubscribe();
+                resolve(online);
+            };
+            this.events.signal({ kind: "probe", taskId, replyTo });
+        });
+    }
+
+    /**
+     * «Продолжить» ту же задачу после ошибки, отмены или прерывания: снова в очередь,
+     * обработчик продолжит с сохранённого результата (готовые фото не переделываются).
+     * Счётчик «падений подряд» сбрасывается.
+     */
+    async resume(actor: AdminActor, id: string): Promise<TaskDto> {
+        const task = await this.find(actor, id);
+        if (
+            !MANUAL_RESUME_TASK_TYPES.includes(task.type) ||
+            !RESUME_TASK_STATUSES.includes(task.status)
+        ) {
+            throw new BadRequestException(TASK_ERROR.NOT_RESUMABLE);
+        }
+        const handler = this.registry.get(task.type);
+        if (!handler) throw new BadRequestException(TASK_ERROR.UNKNOWN_TYPE);
+        const parsed = handler.paramsSchema.safeParse(task.params);
+        if (!parsed.success)
+            throw new BadRequestException(TASK_ERROR.INVALID_PARAMS);
+        // Всё уже сделано или убрано крестиком — продолжать нечего
+        if (
+            handler.retryParams &&
+            handler.retryParams(parsed.data, task.result, task.skipItems) ===
+                null
+        ) {
+            throw new BadRequestException("tasks.error.nothingToRetry");
+        }
+        // «Не плодить»: ComfyUI закрыт и т.п. — сразу понятный отказ
+        await this.assertCanStart(handler, parsed.data);
+
+        const { count } = await this.prisma.task.updateMany({
+            where: { id, status: { in: [...RESUME_TASK_STATUSES] } },
+            data: {
+                status: "QUEUED",
+                stage: "tasks.stage.resuming",
+                stageParams: Prisma.DbNull,
+                error: null,
+                errorData: Prisma.DbNull,
+                cancelRequested: false,
+                finishedAt: null,
+                workerId: null,
+                heartbeatAt: null,
+                // Следующий захват станет 2-м: обработчик продолжит с result, счётчик падений — с нуля
+                attempts: 1,
+            },
+        });
+        if (count === 0)
+            throw new BadRequestException(TASK_ERROR.NOT_RESUMABLE);
+        this.events.publish(id);
+        this.events.signal({ kind: "wake" });
+        return this.get(actor, id);
+    }
+
+    /** Есть ли кому выполнять очередь и место задач в ней */
+    async workers(): Promise<TaskWorkersDto> {
+        const aliveAfter = new Date(Date.now() - TASK_STALE_MS);
+        const [alive, last, queued] = await Promise.all([
+            this.prisma.taskWorker.count({
+                where: { heartbeatAt: { gte: aliveAfter } },
+            }),
+            this.prisma.taskWorker.findFirst({
+                orderBy: { heartbeatAt: "desc" },
+                select: { heartbeatAt: true },
+            }),
+            this.prisma.task.findMany({
+                where: { status: "QUEUED" },
+                orderBy: { createdAt: "asc" },
+                select: { id: true },
+            }),
+        ]);
+        return {
+            online: alive > 0,
+            workers: alive,
+            lastSeenAt: last?.heartbeatAt.toISOString() ?? null,
+            queue: queued.map((t) => t.id),
+        };
     }
 
     /** Новая задача с теми же параметрами; исходная остаётся в истории */
     async retry(actor: AdminActor, id: string): Promise<TaskDto> {
         const task = await this.find(actor, id);
-        if (!RETRYABLE_TASK_STATUSES.includes(task.status)) {
+        // Обучение LoRA не повторяют: та же LoRA продолжается («Продолжить»), новая — из формы
+        if (
+            !RETRYABLE_TASK_STATUSES.includes(task.status) ||
+            task.type === "TRAIN_LORA"
+        ) {
             throw new BadRequestException("tasks.error.notRetryable");
         }
         // Обработчик может повторить только недостающее (например, несделанные фото пакета)
@@ -372,6 +439,27 @@ export class TaskService implements OnModuleInit {
     }
 
     /**
+     * Ждёт ли набор обучение LoRA, которое ещё не загрузило фото в AI-Toolkit
+     * (нельзя удалять набор и его фото — обучению нечего будет загрузить).
+     * После загрузки набор свободен: LoRA живёт со своим снимком.
+     */
+    async hasPendingTrainingForDataset(datasetId: string): Promise<boolean> {
+        const tasks = await this.prisma.task.findMany({
+            where: {
+                type: "TRAIN_LORA",
+                status: { in: [...ACTIVE_TASK_STATUSES] },
+                params: { path: ["datasetId"], equals: datasetId },
+            },
+            select: { result: true },
+        });
+        return tasks.some(
+            (t) =>
+                typeof (t.result as { jobId?: unknown } | null)?.jobId !==
+                "string",
+        );
+    }
+
+    /**
      * Отменить все незавершённые задачи админа — перед удалением его аккаунта.
      * В очереди — сразу «отменена»; выполняющиеся получают отмену (остановятся на ближайшем пульсе).
      */
@@ -393,16 +481,15 @@ export class TaskService implements OnModuleInit {
                 finishedAt: new Date(),
             },
         });
-        await Promise.all(
-            queued.map((id) => this.queue.remove(id).catch(() => undefined)),
-        );
 
         await this.prisma.task.updateMany({
             where: { ownerId, status: "RUNNING" },
             data: { cancelRequested: true },
         });
-        active.forEach(({ id }) => {
-            this.runner.abortLocal(id);
+        active.forEach(({ id, status }) => {
+            if (status === "RUNNING") {
+                this.events.signal({ kind: "cancel", taskId: id });
+            }
             this.events.publish(id);
         });
     }

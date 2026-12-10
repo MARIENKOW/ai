@@ -15,7 +15,6 @@ interface Props {
     personaId: string;
     open: boolean;
     dataset: PersonaDatasetDto;
-    reserve?: PersonaDatasetDto;
     /** Начальный промпт («Сгенерировать по описанию») */
     initialPrompt?: string;
     /** «Дополнить»: выбранные фото-референсы (иначе — обычное «Сгенерировать») */
@@ -28,7 +27,6 @@ export function DatasetGenerateDialog({
     personaId,
     open,
     dataset,
-    reserve,
     initialPrompt,
     references,
     onClose,
@@ -60,7 +58,6 @@ export function DatasetGenerateDialog({
                     <DatasetGenerateForm
                         personaId={personaId}
                         dataset={dataset}
-                        reserve={reserve}
                         initialPrompt={initialPrompt}
                         references={references}
                         onDone={onClose}

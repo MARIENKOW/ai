@@ -8,13 +8,24 @@ import {
 import { ImageService } from "@/infrastructure/file/img/image.service";
 import { PrismaService } from "@/infrastructure/prisma/prisma.service";
 import { AiModelsService } from "@/modules/ai-models/ai-models.service";
+import {
+    assertModelConfig,
+    modelConfig,
+} from "@/modules/task/handlers/model-config.task";
+import { AiModelParamsService } from "@/modules/ai-models/ai-model-params.service";
 import { getModel } from "@/modules/ai-models/registry";
 import { ModelDefinition } from "@/modules/ai-models/registry/types";
-import { buildWorkflow } from "@/modules/ai-models/registry/workflow";
 import {
+    buildWorkflow,
+    workflowFor,
+} from "@/modules/ai-models/registry/workflow";
+import {
+    asFailures,
     assertComfyOnline,
+    assertNodesInstalled,
+    ItemFailure,
+    itemFailure,
     connectionStage,
-    toComfyTaskError,
     uploadDatasetImage,
     waitComfyOnline,
 } from "@/modules/task/handlers/comfy.task";
@@ -24,7 +35,7 @@ import {
     TaskError,
     TaskHandler,
 } from "@/modules/task/task.types";
-import { DatasetImageCaptionMetaDto } from "@myorg/shared/dto";
+import { AiModelConfig, DatasetImageCaptionMetaDto } from "@myorg/shared/dto";
 import {
     DescribeDatasetImagesTaskParams,
     DescribeDatasetImagesTaskParamsSchema,
@@ -47,6 +58,8 @@ export interface DescribeDatasetImagesResult {
     goneItems: number[];
     /** Фото, отправленное в ComfyUI, — чтобы после перезапуска API забрать его текст */
     pending?: { index: number; promptId: string };
+    /** Номер фото → его ошибка (остальные описывались дальше; «Продолжить» повторит их) */
+    failed?: Record<number, ItemFailure>;
 }
 
 /** result из БД → наш тип (старое/битое — null) */
@@ -64,6 +77,7 @@ const asResult = (value: unknown): DescribeDatasetImagesResult | null => {
             r.pending && typeof r.pending.promptId === "string"
                 ? r.pending
                 : undefined,
+        failed: asFailures(r.failed),
     };
 };
 
@@ -88,6 +102,7 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
         private image: ImageService,
         private comfy: ComfyUiService,
         private aiModels: AiModelsService,
+        private aiParams: AiModelParamsService,
     ) {}
 
     /** Для общих помощников ComfyUI-задач (загрузка фото набора) */
@@ -98,9 +113,21 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
     /** Продолжается после падения API: забирает текст, который ComfyUI успел сделать */
     readonly resumable = true;
 
-    /** «Не плодить»: ComfyUI закрыт — задачу не создаём */
-    assertCanStart(): Promise<void> {
-        return assertComfyOnline(this.comfy);
+    /** Для проверки и снимка настроек модели (model-config.task.ts) */
+    private get configDeps() {
+        return { aiModels: this.aiModels, aiParams: this.aiParams };
+    }
+
+    /**
+     * «Не плодить»: ComfyUI закрыт, снимок настроек больше не разрешён или версия весов
+     * не скачана — задачу не создаём
+     */
+    async assertCanStart(
+        params: DescribeDatasetImagesTaskParams,
+    ): Promise<void> {
+        await assertComfyOnline(this.comfy);
+        await assertNodesInstalled(this.comfy, params.modelId, "CAPTION");
+        await assertModelConfig(this.configDeps, params.modelId, params.config);
     }
 
     /** «Доделать N» — только не описанные (готовые, отменённые и удалённые фото не повторяем) */
@@ -131,14 +158,18 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
 
         const model = await this.checkModel(params.modelId);
         await waitComfyOnline(this.comfy, ctx);
-        const task = model.workflow!.describeTasks![params.mode];
+        const task = workflowFor(model, "CAPTION")!.describeTasks![params.mode];
+        // Настройки модели (длина текста, лучи…) — снимок, сделанный при создании задачи
+        const config = await modelConfig(this.configDeps, model, params.config);
 
         const result: DescribeDatasetImagesResult = {
             datasetId: params.datasetId,
             items: { ...(previous?.items ?? {}) },
             imageIds: [...(previous?.imageIds ?? [])],
             goneItems: [...(previous?.goneItems ?? [])],
+            failed: { ...(previous?.failed ?? {}) },
         };
+        const failed = result.failed!;
         const pending = previous?.pending ?? null;
         const total = params.imageIds.length;
         const percent = (index: number) =>
@@ -165,6 +196,9 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
             const unsubscribe = ctx.onSkip((i) => i === index && item.abort());
             const options: ComfyRunOptions = {
                 signal: AbortSignal.any([signal, item.signal]),
+                // id задания — в БД до отправки: упадёт исполнитель — новый заберёт готовое
+                beforeSubmit: (promptId) =>
+                    ctx.saveResult({ ...result, pending: { index, promptId } }),
                 onQueued: (promptId) =>
                     void ctx.saveResult({
                         ...result,
@@ -207,7 +241,13 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
                         continue;
                     }
                     run = await this.comfy.run(
-                        buildWorkflow(model, { image: uploaded, task }),
+                        buildWorkflow(
+                            model,
+                            "CAPTION",
+                            { image: uploaded, task },
+                            [],
+                            config,
+                        ),
                         options,
                     );
                 }
@@ -220,34 +260,60 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
             } catch (error) {
                 if (signal.aborted) break; // «Отменить всё» — готовые остаются
                 if (ctx.isSkipped(index)) continue; // крестик на этом фото
-                throw toComfyTaskError(this.comfy, error);
+                // Ошибка — только этого фото: запоминаем и описываем остальные
+                failed[index] = itemFailure(this.comfy, error, {
+                    index,
+                    imageId,
+                    modelId: model.id,
+                });
+                await ctx.saveResult(result);
+                continue;
             } finally {
                 unsubscribe();
             }
 
             if (params.save) {
-                const saved = await this.saveCaption(imageId, text, ctx);
+                // Задачу забрал другой исполнитель — подпись запишет он
+                await ctx.ensureOwned();
+                const saved = await this.saveCaption(
+                    imageId,
+                    text,
+                    ctx,
+                    config,
+                );
                 if (saved) result.imageIds.push(imageId);
                 else result.goneItems.push(index);
             }
             result.items[index] = { imageId, text };
+            delete failed[index];
             await ctx.saveResult(result);
         }
 
-        // Ничего не описано: отменили всё или убрали все фото крестиками — это отмена, не «готово»
-        if (Object.keys(result.items).length === 0) {
-            throw new TaskCancelledError();
+        const described = Object.keys(result.items).length;
+        if (signal.aborted) {
+            if (described === 0) throw new TaskCancelledError();
+            return result;
         }
+        // Часть фото с ошибками — «ошибка» (причины — у фото), «Продолжить» повторит их
+        const failedCount = Object.keys(failed).length;
+        if (failedCount > 0) {
+            throw new TaskError("tasks.error.someFailed", {
+                details: { failed: failedCount, done: described },
+            });
+        }
+        // Ничего не описано: убрали все фото крестиками — это отмена, не «готово»
+        if (described === 0) throw new TaskCancelledError();
         return result;
     }
 
     // ── Private ───────────────────────────────────────────────────────────────
 
-    /** Модель есть, умеет описывать фото, включена и запускается на этом железе */
+    /** Модель есть, подключена для описания фото и включена */
     private async checkModel(modelId: string): Promise<ModelDefinition> {
         const model = getModel(modelId);
         if (
-            !model?.workflow?.describeTasks ||
+            !model ||
+            !workflowFor(model, "CAPTION")?.describeTasks ||
             !(await this.aiModels.isAvailable(modelId, ["CAPTION"]))
         ) {
             throw new TaskError("tasks.error.modelUnavailable", {
@@ -262,12 +328,14 @@ export class DescribeDatasetImagesHandler implements TaskHandler<
         imageId: string,
         text: string,
         ctx: TaskContext<DescribeDatasetImagesTaskParams>,
+        config: AiModelConfig,
     ): Promise<boolean> {
         const captionMeta: DatasetImageCaptionMetaDto = {
             modelId: ctx.params.modelId,
             mode: ctx.params.mode,
             taskId: ctx.taskId,
             at: new Date().toISOString(),
+            config,
         };
         const { count } = await this.prisma.datasetImage.updateMany({
             where: { id: imageId },

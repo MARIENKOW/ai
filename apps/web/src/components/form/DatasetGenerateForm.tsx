@@ -1,40 +1,26 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useWatch } from "react-hook-form";
-import {
-    Box,
-    FormControlLabel,
-    Switch,
-    ToggleButton,
-    ToggleButtonGroup,
-} from "@mui/material";
+import { Box, FormControlLabel, Switch } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
-import CropPortraitIcon from "@mui/icons-material/CropPortrait";
-import CropSquareIcon from "@mui/icons-material/CropSquare";
-import CropLandscapeIcon from "@mui/icons-material/CropLandscape";
-import ScheduleIcon from "@mui/icons-material/Schedule";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DatasetImageDto, PersonaDatasetDto } from "@myorg/shared/dto";
 import {
     GENERATE_COUNT_PRESETS,
     GENERATE_DEFAULT_SIZE,
     GENERATE_MAX_COUNT,
-    GENERATE_SIZE_KEYS,
-    GENERATE_SIZES,
     GenerateDatasetImagesDtoInput,
     GenerateDatasetImagesSchema,
-    GenerateSize,
+    LoraPick,
 } from "@myorg/shared/form";
-import { AvailableLanguage } from "@myorg/shared/i18n";
 import { FULL_PATH_ROUTE } from "@myorg/shared/route";
-import { buildAppearancePrompt, formatDuration } from "@myorg/shared/utils";
+import { buildAppearancePrompt } from "@myorg/shared/utils";
 import { useRouter } from "@/i18n/navigation";
 import { useCurrentPersona } from "@/components/persona/PersonaContext";
-import { useDatasetName } from "@/components/persona/photos/useDatasetName";
 import { StyledButton } from "@/components/ui/StyledButton";
 import { StyledAlert } from "@/components/ui/StyledAlert";
 import { StyledChip } from "@/components/ui/StyledChip";
@@ -47,14 +33,20 @@ import FieldControll from "@/components/wrappers/form/FieldControll";
 import FormTextField from "@/components/features/form/fields/controlled/FormTextField";
 import FormSelect from "@/components/features/form/fields/controlled/FormSelect";
 import FormAlert from "@/components/features/form/FormAlert";
-import {
-    AiModelBrief,
-    AiModelOption,
-} from "@/components/aiModels/AiModelBrief";
+import { AiModelOption } from "@/components/aiModels/AiModelBrief";
+import { AiModelInfoButton } from "@/components/aiModels/AiModelInfoButton";
 import { useAdminAuth } from "@/components/wrappers/auth/AdminAuthProvider";
 import useForm from "@/hooks/useForm";
-import { useAvailableAiModels } from "@/hooks/tanstack/useAiModels";
+import {
+    useAvailableAiModels,
+    useMyAiModelParams,
+} from "@/hooks/tanstack/useAiModels";
 import { useTaskCache } from "@/hooks/tanstack/useTasks";
+import { ModelRunSettings } from "@/components/aiModels/ModelRunSettings";
+import { LoraPicker, lorasReady } from "@/components/aiModels/LoraPicker";
+import { useLoraOptions } from "@/hooks/tanstack/useLoras";
+import { RunSettingsChange } from "@/components/aiModels/AiModelParamsEditor";
+import { runSettingsErrors } from "@/components/aiModels/paramErrors";
 import {
     augmentDatasetImages,
     generateDatasetImages,
@@ -62,20 +54,12 @@ import {
 import { errorFormHandlerWithAlert } from "@/helpers/error/error.handler.helper";
 import { snackbarSuccess } from "@/utils/snackbar/snackbar.success";
 
-const SIZE_ICON: Record<GenerateSize, React.ReactElement> = {
-    portrait: <CropPortraitIcon />,
-    square: <CropSquareIcon />,
-    landscape: <CropLandscapeIcon />,
-};
-
 type Values = GenerateDatasetImagesDtoInput;
 
 interface Props {
     personaId: string;
     /** Набор, из которого открыли окно */
     dataset: PersonaDatasetDto;
-    /** «Запас» персоны — второй вариант «куда положить» */
-    reserve?: PersonaDatasetDto;
     /** Начальный промпт («Сгенерировать по описанию» из «Описать фото») */
     initialPrompt?: string;
     /**
@@ -88,13 +72,13 @@ interface Props {
 }
 
 /**
- * Окно «Сгенерировать»: промпт, сколько, размер, куда, паспорт, модель, оценка времени.
- * С references — «Дополнить»: те же поля, кроме размера и негатива, плюс превью фото-референсов
+ * Окно «Сгенерировать»: промпт, сколько, паспорт, модель («Настроить», ⓘ — описание).
+ * Фото — в набор, из которого открыли; размер — стандартный.
+ * С references — «Дополнить»: те же поля, кроме негатива, плюс превью фото-референсов
  */
 export default function DatasetGenerateForm({
     personaId,
     dataset,
-    reserve,
     initialPrompt,
     references,
     onDone,
@@ -103,26 +87,31 @@ export default function DatasetGenerateForm({
     const augment = (references?.length ?? 0) > 0;
     const capability = augment ? "IMAGE_EDIT" : "TEXT_TO_IMAGE";
     const t = useTranslations();
-    const locale = useLocale() as AvailableLanguage;
     const router = useRouter();
     const { admin } = useAdminAuth();
     const persona = useCurrentPersona();
-    const nameOf = useDatasetName();
     const { syncAll } = useTaskCache();
     const { data: available, isPending: modelsLoading } = useAvailableAiModels([
         capability,
     ]);
-    // Генерировать можно только моделями, подключёнными к ComfyUI
-    const models = (available?.models ?? []).filter((m) => m.connected);
+    // Генерировать можно только моделями, подключёнными к ComfyUI для этого действия;
+    // включённые, но не подключённые — в списке серыми, чтобы было видно, почему их нельзя выбрать
+    const models = (available?.models ?? []).filter((m) =>
+        m.connectedFor.includes(capability),
+    );
+    const notConnected = (available?.models ?? []).filter(
+        (m) => !m.connectedFor.includes(capability),
+    );
 
     const form = useForm<Values>({
         resolver: zodResolver(GenerateDatasetImagesSchema) as never,
         defaultValues: {
             prompt: initialPrompt ?? "",
             negativePrompt: "",
-            count: 4,
+            // По умолчанию — одно фото и без паспорта внешности (и для генерации, и для «Дополнить»)
+            count: 1,
             size: GENERATE_DEFAULT_SIZE,
-            usePassport: true,
+            usePassport: false,
             datasetId: dataset.id,
             modelId: "",
         },
@@ -139,33 +128,67 @@ export default function DatasetGenerateForm({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [available]);
 
-    const [count, usePassport, modelId] = useWatch({
+    const [usePassport, modelId] = useWatch({
         control: form.control,
-        name: ["count", "usePassport", "modelId"],
+        name: ["usePassport", "modelId"],
     });
     const selected = models.find((m) => m.id === modelId);
+    // «Настроить»: изменения на этот запуск (поверх моих значений) и ошибки по ним с сервера
+    const [run, setRun] = useState<RunSettingsChange>({
+        overrides: {},
+        invalid: false,
+    });
+    // Мои значения настроек выбранной модели (у версии весов этого запуска):
+    // негатив работает, только если cfg > 1
+    const runWeights =
+        typeof run.overrides.weights === "string"
+            ? run.overrides.weights
+            : undefined;
+    const myParams = useMyAiModelParams(
+        selected?.id ?? "",
+        !!selected,
+        runWeights,
+    );
+    const [settingsErrors, setSettingsErrors] = useState<
+        Record<string, string>
+    >({});
+    const settings =
+        Object.keys(run.overrides).length > 0 ? run.overrides : undefined;
+    // LoRA: можно не выбирать, одну или несколько; список — под выбранную модель
+    const [loras, setLoras] = useState<LoraPick[]>([]);
+    const loraOptions = useLoraOptions(
+        persona.id,
+        selected?.id ?? null,
+        capability,
+    );
+    const lorasOk = lorasReady(loras, loraOptions.data);
+    const myCfg =
+        run.overrides.cfg ??
+        myParams.data?.params.find((p) => p.key === "cfg")?.value;
+    const negativeWorks =
+        !!selected?.negativeInput &&
+        (myParams.data
+            ? typeof myCfg === "number" && myCfg > 1
+            : selected.supportsNegative);
     const passport = buildAppearancePrompt(persona.appearance);
-    const perImage = selected?.resources.secondsPerImage;
-    const total = Number(count) || 0;
-    const estimate =
-        perImage && total > 0
-            ? formatDuration(perImage * total * 1000, locale)
-            : null;
     const noModels = !modelsLoading && models.length === 0;
 
     const handleSubmit: CustomSubmitHandler<Values> = async (
         values,
         { setError },
     ) => {
+        setSettingsErrors({});
         try {
             if (augment) {
                 await augmentDatasetImages(personaId, dataset.id, {
                     prompt: values.prompt,
                     count: Number(values.count),
-                    usePassport: values.usePassport ?? true,
-                    datasetId: values.datasetId || dataset.id,
+                    usePassport: values.usePassport ?? false,
+                    datasetId: dataset.id,
                     modelId: values.modelId || undefined,
                     referenceIds: references!.map((r) => r.id),
+                    settings,
+                    loras,
                 });
                 syncAll();
                 snackbarSuccess(
@@ -177,19 +200,24 @@ export default function DatasetGenerateForm({
             await generateDatasetImages(personaId, dataset.id, {
                 prompt: values.prompt,
                 // Только для моделей, где негатив работает (cfg > 1)
-                negativePrompt: selected?.supportsNegative
+                negativePrompt: negativeWorks
                     ? values.negativePrompt || undefined
                     : undefined,
                 count: Number(values.count),
-                size: values.size ?? GENERATE_DEFAULT_SIZE,
-                usePassport: values.usePassport ?? true,
-                datasetId: values.datasetId || dataset.id,
+                // Размер — стандартный (выбора в форме нет)
+                size: GENERATE_DEFAULT_SIZE,
+                usePassport: values.usePassport ?? false,
+                datasetId: dataset.id,
                 modelId: values.modelId || undefined,
+                settings,
+                loras,
             });
             syncAll();
             snackbarSuccess(t("pages.admin.personas.photos.generate.started"));
             onDone();
         } catch (error) {
+            // Отказ по настройке «Настроить» (закрыта, вне границ, нет файлов) — под её полем
+            setSettingsErrors(runSettingsErrors(error));
             errorFormHandlerWithAlert({
                 error,
                 t,
@@ -198,9 +226,6 @@ export default function DatasetGenerateForm({
             });
         }
     };
-
-    const targets =
-        reserve && reserve.id !== dataset.id ? [dataset, reserve] : [dataset];
 
     return (
         <FormConfigProvider
@@ -235,7 +260,7 @@ export default function DatasetGenerateForm({
                             )}
                         />
 
-                        {!augment && selected?.supportsNegative && (
+                        {!augment && negativeWorks && (
                             <FormTextField<Values>
                                 name="negativePrompt"
                                 label="pages.admin.personas.photos.generate.negative"
@@ -254,7 +279,7 @@ export default function DatasetGenerateForm({
                                     <FormControlLabel
                                         control={
                                             <Switch
-                                                checked={field.value !== false}
+                                                checked={field.value === true}
                                                 onChange={(e) =>
                                                     field.onChange(
                                                         e.target.checked,
@@ -268,7 +293,7 @@ export default function DatasetGenerateForm({
                                     />
                                 )}
                             </FieldControll>
-                            {(usePassport ?? true) && (
+                            {(usePassport ?? false) && (
                                 <StyledTypography
                                     variant="caption"
                                     color={
@@ -373,70 +398,6 @@ export default function DatasetGenerateForm({
                             )}
                         </FieldControll>
 
-                        {/* Размер — у «Дополнить» как у первого фото */}
-                        <Box display={augment ? "none" : undefined}>
-                            <StyledTypography
-                                variant="caption"
-                                color="text.secondary"
-                                fontWeight={600}
-                                display="block"
-                                mb={0.75}
-                            >
-                                {t("pages.admin.personas.photos.generate.size")}
-                            </StyledTypography>
-                            <FieldControll<Values> name="size">
-                                {({ field }) => (
-                                    <ToggleButtonGroup
-                                        exclusive
-                                        fullWidth
-                                        color="primary"
-                                        value={
-                                            field.value ?? GENERATE_DEFAULT_SIZE
-                                        }
-                                        onChange={(_, v) =>
-                                            v && field.onChange(v)
-                                        }
-                                        sx={{
-                                            "& .MuiToggleButton-root": {
-                                                flexDirection: "column",
-                                                gap: 0.25,
-                                                py: 1,
-                                                textTransform: "none",
-                                                fontWeight: 600,
-                                            },
-                                        }}
-                                    >
-                                        {GENERATE_SIZE_KEYS.map((s) => (
-                                            <ToggleButton key={s} value={s}>
-                                                {SIZE_ICON[s]}
-                                                {t(
-                                                    `pages.admin.personas.photos.generate.sizes.${s}`,
-                                                )}
-                                                <StyledTypography
-                                                    variant="caption"
-                                                    color="text.secondary"
-                                                >
-                                                    {GENERATE_SIZES[s].width}×
-                                                    {GENERATE_SIZES[s].height}
-                                                </StyledTypography>
-                                            </ToggleButton>
-                                        ))}
-                                    </ToggleButtonGroup>
-                                )}
-                            </FieldControll>
-                        </Box>
-
-                        {targets.length > 1 && (
-                            <FormSelect<Values>
-                                name="datasetId"
-                                label="pages.admin.personas.photos.generate.target"
-                                options={targets.map((d) => ({
-                                    value: d.id,
-                                    label: nameOf(d),
-                                }))}
-                            />
-                        )}
-
                         {noModels ? (
                             <StyledAlert
                                 severity="warning"
@@ -466,15 +427,23 @@ export default function DatasetGenerateForm({
                                 )}
                             </StyledAlert>
                         ) : (
-                            models.length > 1 && (
+                            models.length + notConnected.length > 1 && (
                                 <FormSelect<Values>
                                     name="modelId"
                                     label="pages.admin.personas.photos.generate.model"
                                     disabled={modelsLoading}
-                                    options={models.map((m) => ({
-                                        value: m.id,
-                                        label: <AiModelOption model={m} />,
-                                    }))}
+                                    options={[...models, ...notConnected].map(
+                                        (m) => ({
+                                            value: m.id,
+                                            disabled: notConnected.includes(m),
+                                            label: (
+                                                <AiModelOption
+                                                    model={m}
+                                                    capability={capability}
+                                                />
+                                            ),
+                                        }),
+                                    )}
                                     slotProps={{
                                         select: {
                                             renderValue: (v) =>
@@ -485,32 +454,25 @@ export default function DatasetGenerateForm({
                                 />
                             )
                         )}
-                        {selected && <AiModelBrief model={selected} />}
-
-                        {estimate && (
-                            <Box
-                                sx={(theme) => ({
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 1,
-                                    px: 1.5,
-                                    py: 1,
-                                    borderRadius: 2,
-                                    color: "info.main",
-                                    bgcolor: alpha(
-                                        theme.palette.info.main,
-                                        0.08,
-                                    ),
-                                })}
-                            >
-                                <ScheduleIcon fontSize="small" />
-                                <StyledTypography variant="body2">
-                                    {t(
-                                        "pages.admin.personas.photos.generate.estimate",
-                                        { time: estimate },
-                                    )}
-                                </StyledTypography>
-                            </Box>
+                        {selected && (
+                            // Одна строка: «Настроить» и ⓘ (описание модели в окне); настройки — под ней
+                            <ModelRunSettings
+                                key={selected.id}
+                                model={selected}
+                                capability={capability}
+                                errors={settingsErrors}
+                                onChange={setRun}
+                                actions={<AiModelInfoButton model={selected} />}
+                            />
+                        )}
+                        {selected && (
+                            <LoraPicker
+                                options={loraOptions.data}
+                                loading={loraOptions.isPending}
+                                value={loras}
+                                onChange={setLoras}
+                                error={form.formState.errors.loras?.message}
+                            />
                         )}
 
                         <FormAlert />
@@ -538,7 +500,12 @@ export default function DatasetGenerateForm({
                                         <AutoAwesomeIcon />
                                     )
                                 }
-                                disabled={noModels || modelsLoading}
+                                disabled={
+                                    noModels ||
+                                    modelsLoading ||
+                                    run.invalid ||
+                                    !lorasOk
+                                }
                                 loading={form.formState.isSubmitting}
                             >
                                 {t(

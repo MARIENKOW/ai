@@ -87,9 +87,11 @@ services:
         restart: unless-stopped
         env_file: .env
         environment:
-            # ComfyUI работает на хосте (Mac / сервер), не в контейнере: 127.0.0.1 здесь — сам контейнер.
-            # Прод с RunPod — задать COMFYUI_URL_DOCKER в .env.
-            COMFYUI_URL: ${COMFYUI_URL_DOCKER:-http://host.docker.internal:8188}
+            # Только HTTP: задачи выполняет отдельный контейнер worker (деплой API их не рвёт)
+            APP_ROLE: api
+            # COMFYUI_URL / AITOOLKIT_URL — из .env, как для pnpm dev. 127.0.0.1 там (ComfyUI на этом
+            # же Mac) API сам заменит на этот адрес хоста: в контейнере 127.0.0.1 — сам контейнер
+            DOCKER_HOST_ALIAS: host.docker.internal
         extra_hosts:
             # На Mac (Docker Desktop) работает и так; на Linux-сервере нужна эта строка
             - "host.docker.internal:host-gateway"
@@ -111,6 +113,31 @@ services:
             timeout: 10s
             retries: 3
             start_period: 60s
+
+    # ── Исполнитель задач (генерация, подписи, обучение) ───────────────────────
+    # Тот же образ, что api, но без HTTP: берёт задачи из таблицы tasks (Postgres).
+    # При остановке (SIGTERM) сразу отдаёт задачи в очередь — новый продолжит с того же места.
+    worker:
+        image: api:latest
+        restart: unless-stopped
+        env_file: .env
+        environment:
+            APP_ROLE: worker
+            DOCKER_HOST_ALIAS: host.docker.internal
+        extra_hosts:
+            - "host.docker.internal:host-gateway"
+        depends_on:
+            postgres:
+                condition: service_healthy
+            api:
+                condition: service_started
+        volumes:
+            # Готовые фото пишутся в те же uploads, что раздаёт api
+            - ./apps/api/uploads:/app/uploads
+        networks:
+            - app-network
+        # Время отдать задачи в очередь до SIGKILL
+        stop_grace_period: 30s
 
     # ── Next.js Web ────────────────────────────────────────────────────────────
     web:

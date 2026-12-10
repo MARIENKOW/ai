@@ -23,10 +23,7 @@
     "4": {
         "inputs": {
             "text": "The same adult woman as in <ref_image_0>, now standing in a sunny city park, full body, wearing a light summer dress, natural daylight. Keep her face, hair and body exactly the same.",
-            "clip": [
-                "2",
-                0
-            ]
+            "clip": ["2", 0]
         },
         "class_type": "CLIPTextEncode"
     },
@@ -38,45 +35,24 @@
             "sampler_name": "euler",
             "scheduler": "simple",
             "denoise": 1,
-            "model": [
-                "1",
-                0
-            ],
-            "positive": [
-                "17",
-                0
-            ],
-            "negative": [
-                "17",
-                1
-            ],
-            "latent_image": [
-                "17",
-                2
-            ]
+            "model": ["1", 0],
+            "positive": ["17", 0],
+            "negative": ["17", 1],
+            "latent_image": ["17", 2]
         },
         "class_type": "KSampler"
     },
     "8": {
         "inputs": {
-            "samples": [
-                "7",
-                0
-            ],
-            "vae": [
-                "3",
-                0
-            ]
+            "samples": ["7", 0],
+            "vae": ["3", 0]
         },
         "class_type": "VAEDecode"
     },
     "9": {
         "inputs": {
             "filename_prefix": "image_flux3_klein_distilled_image_edit",
-            "images": [
-                "8",
-                0
-            ]
+            "images": ["8", 0]
         },
         "class_type": "SaveImage"
     },
@@ -90,31 +66,16 @@
         "inputs": {
             "resolution": "resize",
             "resolution.megapixels": 1,
-            "positive": [
-                "4",
-                0
-            ],
-            "negative": [
-                "32",
-                0
-            ],
-            "vae": [
-                "3",
-                0
-            ],
-            "images.image0": [
-                "11",
-                0
-            ]
+            "positive": ["4", 0],
+            "negative": ["32", 0],
+            "vae": ["3", 0],
+            "images.image0": ["11", 0]
         },
         "class_type": "ReferenceMultiLatent"
     },
     "32": {
         "inputs": {
-            "conditioning": [
-                "4",
-                0
-            ]
+            "conditioning": ["4", 0]
         },
         "class_type": "ConditioningZeroOut"
     }

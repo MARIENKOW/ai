@@ -20,7 +20,7 @@ const { path } = FULL_PATH_ENDPOINT.admin.changePassword;
 const { status, confirm, resend, init, initWithoutPassword, cancel } =
     ENDPOINT.admin.changePassword;
 
-@Auth('ADMIN')
+@Auth("ADMIN")
 @Controller(path)
 export class ChangePasswordAdminController {
     constructor(
@@ -28,7 +28,9 @@ export class ChangePasswordAdminController {
     ) {}
 
     @Get(status.path)
-    getStatus(@CurrentActor() actor: AdminActor): Promise<ChangePasswordStatus> {
+    getStatus(
+        @CurrentActor() actor: AdminActor,
+    ): Promise<ChangePasswordStatus> {
         return this.changePasswordService.getStatus(actor.admin);
     }
 

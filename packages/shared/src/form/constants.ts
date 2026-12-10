@@ -20,16 +20,19 @@ export const APPEARANCE_AGE_MAX = 80;
 export const APPEARANCE_TEXT_MAX = 300;
 /** Фото за один запрос загрузки */
 export const DATASET_UPLOAD_MAX_FILES = 20;
+/** Обучение LoRA: меньше фото — персона не выучится (обычно 20–40) */
+export const LORA_MIN_IMAGES = 5;
+/** Проверочных промптов для тестовых фото (каждый — минуты на Mac на каждый шаг) */
+export const LORA_SAMPLE_PROMPTS_MAX = 4;
 /** Фото в одном наборе (для LoRA обычно 25–40) */
 export const DATASET_MAX_IMAGES = 200;
 /** Минимум по короткой стороне — меньше для обучения бесполезно */
 export const DATASET_IMAGE_MIN_SIDE = 512;
 /** Размер копии для обучения (по длинной стороне, без увеличения) */
 export const DATASET_TRAIN_SIZE = 1024;
-/** «Сгенерировать» в набор: сколько фото за раз и длина промпта */
+/** «Сгенерировать» в набор: сколько фото за раз (длина промпта не ограничена) */
 export const GENERATE_MAX_COUNT = 16;
 export const GENERATE_COUNT_PRESETS = [1, 2, 4, 8] as const;
-export const GENERATE_PROMPT_MAX_LENGTH = 2000;
 /** Размеры генерации (Z-Image и похожие обучены на ~1 Мп) */
 export const GENERATE_SIZES = {
     portrait: { width: 832, height: 1216 },
@@ -122,3 +125,16 @@ export const BLOG_VIDEO_CONFIG: VideoValidationConfig = {
     maxFileSizeBytes: 500 * 1024 * 1024, // 500MB
     allowedMimeTypes: ALLOWED_VIDEO_MIME_TYPES,
 };
+/** Загруженные LoRA (страница модели): длины полей и сила */
+export const MODEL_LORA_NAME_MAX = 100;
+export const MODEL_LORA_FILE_MAX = 300;
+export const MODEL_LORA_NOTE_MAX = 1000;
+export const MODEL_LORA_TRIGGER_MAX = 100;
+export const MODEL_LORA_TRIGGER_NOTE_MAX = 300;
+export const MODEL_LORA_TRIGGERS_MAX = 30;
+export const MODEL_LORA_URL_MAX = 500;
+export const LORA_STRENGTH_MIN = 0;
+export const LORA_STRENGTH_MAX = 2;
+export const LORA_STRENGTH_DEFAULT = 1;
+/** Сколько LoRA можно выбрать в одной генерации */
+export const GENERATE_MAX_LORAS = 6;
