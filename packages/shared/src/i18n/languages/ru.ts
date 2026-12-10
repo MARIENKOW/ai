@@ -1926,6 +1926,10 @@ export const ru = {
         resetFilters: "Сбросить фильтры",
         sortNewest: "Сначала новые",
         sortOldest: "Сначала старые",
+        sidebar: {
+            collapse: "Свернуть меню",
+            expand: "Развернуть меню",
+        },
         errorData: {
             button: "Подробности ошибки",
             title: "Подробности ошибки",

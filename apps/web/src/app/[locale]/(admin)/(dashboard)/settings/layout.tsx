@@ -26,6 +26,9 @@ export default async function SettingsLayout({
                     <Sidebar
                         label="pages.admin.settings.name"
                         config={NAV_GROUPS}
+                        // Временно — проверить кнопку с заголовком; своя запись, не общая с главным меню
+                        collapsible
+                        storageKey="ai.settingsSidebarCollapsed"
                     />
                 </Box>
                 <Box sx={{ flex: 1, display: "flex", flexDirection: "column" }}>

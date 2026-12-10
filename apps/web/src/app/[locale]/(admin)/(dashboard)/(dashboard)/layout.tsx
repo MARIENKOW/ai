@@ -36,6 +36,7 @@ export default async function Layout({
                                 safe: [FULL_PATH_ROUTE.admin.blog.update.path],
                             }}
                             config={NAV_GROUPS(admin.role)}
+                            collapsible
                         />
                     ) : (
                         <SkeletonAuthSidebar />

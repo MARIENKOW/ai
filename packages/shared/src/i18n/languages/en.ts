@@ -1917,6 +1917,10 @@ export const en: MessageStructure = {
         resetFilters: "Reset filters",
         sortNewest: "Newest first",
         sortOldest: "Oldest first",
+        sidebar: {
+            collapse: "Collapse menu",
+            expand: "Expand menu",
+        },
         errorData: {
             button: "Error details",
             title: "Error details",
